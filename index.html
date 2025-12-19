@@ -1,0 +1,2552 @@
+<html><head><style>body {
+   color: black;
+}
+</style></head><body><h1 id="tools-for-implementing-rag">Tools for Implementing RAG</h1>
+<h2 id="introduction-to-rag">Introduction to RAG</h2>
+<h3 id="what-is-rag-">What is RAG?</h3>
+<p><strong>Retrieval-Augmented Generation (RAG)</strong> is an architecture that combines information retrieval with text generation using Large Language Models (LLMs). Instead of relying solely on the knowledge trained into the model, RAG enables:</p>
+<ul>
+<li><strong>Access to up-to-date information</strong> without retraining the model</li>
+<li><strong>Reduce hallucinations</strong> by grounding responses in real documents</li>
+<li><strong>Customize responses</strong> with domain-specific knowledge</li>
+<li><strong>Cite sources</strong> for greater transparency and reliability</li>
+</ul>
+<h3 id="why-rag-">Why RAG?</h3>
+<p>Traditional LLMs have important limitations:</p>
+<ol>
+<li><strong>Static knowledge</strong>: They only know what they learned during training</li>
+<li><strong>Hallucinations</strong>: They can generate false information with confidence</li>
+<li><strong>Lack of enterprise context</strong>: They don&#39;t know internal organizational data</li>
+<li><strong>No source citations</strong>: Difficult to verify information</li>
+</ol>
+<p>RAG solves these problems by <strong>retrieving relevant documents first</strong> and then <strong>generating responses based on those documents</strong>.</p>
+<hr>
+<h2 id="rag-pipeline-architecture">RAG Pipeline Architecture</h2>
+<p>A typical RAG system consists of 5 main stages:</p>
+<pre><code>┌─────────────────┐
+│  <span class="hljs-number">1</span>. INGESTION   │  Document loading <span class="hljs-keyword">and</span> processing
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  <span class="hljs-number">2</span>. EMBEDDINGS  │  <span class="hljs-literal">Text</span> <span class="hljs-keyword">to</span> vector conversion
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  <span class="hljs-number">3</span>. VECTOR      │  Storage <span class="hljs-keyword">and</span> semantic search
+│     STORE       │
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  <span class="hljs-number">4</span>. GENERATION  │  LLM generates response <span class="hljs-keyword">with</span> <span class="hljs-keyword">context</span>
+└────────┬────────┘
+         │
+         ▼
+┌─────────────────┐
+│  <span class="hljs-number">5</span>. EVALUATION  │  Quality <span class="hljs-keyword">and</span> performance metrics
+└─────────────────┘
+</code></pre><hr>
+<h2 id="quick-reference-table">Quick Reference Table</h2>
+<table>
+<thead>
+<tr>
+<th>RAG Pipeline Stage</th>
+<th>Azure AI Tool</th>
+<th>Alternative Tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Data Ingestion</strong></td>
+<td>Azure Document Intelligence + Blob Storage</td>
+<td>pdfplumber / unstructured</td>
+</tr>
+<tr>
+<td><strong>Embeddings</strong></td>
+<td>Azure OpenAI Embeddings</td>
+<td>sentence-transformers</td>
+</tr>
+<tr>
+<td><strong>Vector Store / Retriever</strong></td>
+<td>Azure AI Search (Vector Search)</td>
+<td>Pinecone / Chroma</td>
+</tr>
+<tr>
+<td><strong>Generation</strong></td>
+<td>Azure OpenAI (GPT-4 / GPT-4o)</td>
+<td>OpenAI API / Ollama</td>
+</tr>
+<tr>
+<td><strong>Evaluation</strong></td>
+<td>Prompt Flow + Azure ML</td>
+<td>Ragas</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="stage-1-data-ingestion">Stage 1: Data Ingestion</h2>
+<h3 id="fundamental-concepts">Fundamental Concepts</h3>
+<p><strong>Data ingestion</strong> is the process of loading, extracting, and preparing documents for processing. This stage is critical because:</p>
+<ul>
+<li><strong>Quality in = Quality out</strong>: Poorly processed documents generate incorrect responses</li>
+<li><strong>Structure preservation</strong>: Maintaining format, tables, metadata is essential</li>
+<li><strong>Intelligent chunking</strong>: Splitting documents into retrievable fragments</li>
+</ul>
+<h3 id="common-challenges">Common Challenges</h3>
+<ol>
+<li><strong>Diverse formats</strong>: PDFs, Word, Excel, scanned images</li>
+<li><strong>Complex layouts</strong>: Tables, multiple columns, graphics</li>
+<li><strong>Text in images</strong>: Requires OCR (Optical Character Recognition)</li>
+<li><strong>Chunk size</strong>: Too small loses context, too large reduces precision</li>
+</ol>
+<hr>
+<h3 id="azure-tool-azure-document-intelligence-blob-storage">Azure Tool: Azure Document Intelligence + Blob Storage</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>High-quality OCR</strong>: Extracts text from scanned documents</li>
+<li><strong>Layout understanding</strong>: Detects tables, forms, structures</li>
+<li><strong>Pre-trained models</strong>: Invoices, receipts, IDs</li>
+<li><strong>Native integration</strong>: With Azure Storage and other services</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Enterprise-level OCR and layout analysis<br>✅ Specialized models for common documents<br>✅ Automatic scalability<br>✅ Built-in security and compliance  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Cost per processed page<br>❌ Vendor lock-in with Azure<br>❌ Requires credential configuration  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> azure.ai.formrecognizer <span class="hljs-keyword">import</span> DocumentAnalysisClient
+<span class="hljs-keyword">from</span> azure.core.credentials <span class="hljs-keyword">import</span> AzureKeyCredential
+<span class="hljs-keyword">from</span> azure.storage.blob <span class="hljs-keyword">import</span> BlobServiceClient
+<span class="hljs-keyword">import</span> os
+
+<span class="hljs-comment"># Configuration</span>
+endpoint = os.environ[<span class="hljs-string">"AZURE_FORM_RECOGNIZER_ENDPOINT"</span>]
+key = os.environ[<span class="hljs-string">"AZURE_FORM_RECOGNIZER_KEY"</span>]
+storage_conn = os.environ[<span class="hljs-string">"AZURE_STORAGE_CONNECTION_STRING"</span>]
+
+<span class="hljs-comment"># Document Intelligence Client</span>
+doc_client = DocumentAnalysisClient(
+    endpoint=endpoint, 
+    credential=AzureKeyCredential(key)
+)
+
+<span class="hljs-comment"># Blob Storage Client</span>
+blob_client = BlobServiceClient.from_connection_string(storage_conn)
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">ingest_document_from_blob</span><span class="hljs-params">(container_name: str, blob_name: str)</span>:</span>
+    <span class="hljs-string">"""
+    Extracts text and structure from a document in Blob Storage
+    """</span>
+    <span class="hljs-comment"># Get blob URL</span>
+    blob_url = f<span class="hljs-string">"{blob_client.url}/{container_name}/{blob_name}"</span>
+
+    <span class="hljs-comment"># Analyze document with layout model</span>
+    poller = doc_client.begin_analyze_document_from_url(
+        <span class="hljs-string">"prebuilt-layout"</span>, 
+        blob_url
+    )
+    result = poller.result()
+
+    <span class="hljs-comment"># Extract text by pages</span>
+    chunks = []
+    <span class="hljs-keyword">for</span> page <span class="hljs-keyword">in</span> result.pages:
+        page_text = <span class="hljs-string">""</span>
+        <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> page.lines:
+            page_text += line.content + <span class="hljs-string">"\n"</span>
+
+        chunks.append({
+            <span class="hljs-string">"content"</span>: page_text,
+            <span class="hljs-string">"metadata"</span>: {
+                <span class="hljs-string">"page"</span>: page.page_number,
+                <span class="hljs-string">"source"</span>: blob_name,
+                <span class="hljs-string">"width"</span>: page.width,
+                <span class="hljs-string">"height"</span>: page.height
+            }
+        })
+
+    <span class="hljs-comment"># Extract tables</span>
+    tables = []
+    <span class="hljs-keyword">for</span> table <span class="hljs-keyword">in</span> result.tables:
+        table_data = []
+        <span class="hljs-keyword">for</span> cell <span class="hljs-keyword">in</span> table.cells:
+            table_data.append({
+                <span class="hljs-string">"row"</span>: cell.row_index,
+                <span class="hljs-string">"col"</span>: cell.column_index,
+                <span class="hljs-string">"content"</span>: cell.content
+            })
+        tables.append(table_data)
+
+    <span class="hljs-keyword">return</span> {
+        <span class="hljs-string">"chunks"</span>: chunks,
+        <span class="hljs-string">"tables"</span>: tables,
+        <span class="hljs-string">"total_pages"</span>: len(result.pages)
+    }
+
+<span class="hljs-comment"># Usage</span>
+result = ingest_document_from_blob(<span class="hljs-string">"documents"</span>, <span class="hljs-string">"report_2024.pdf"</span>)
+print(f<span class="hljs-string">"Processed {result['total_pages']} pages"</span>)
+print(f<span class="hljs-string">"Generated {len(result['chunks'])} chunks"</span>)
+</code></pre>
+<hr>
+<h3 id="alternative-tool-pdfplumber-unstructured">Alternative Tool: pdfplumber + unstructured</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Open-source</strong>: Free and customizable</li>
+<li><strong>pdfplumber</strong>: Excellent for PDFs with embedded text</li>
+<li><strong>unstructured</strong>: Unified framework for multiple formats</li>
+<li><strong>Local execution</strong>: No external service dependencies</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Free with no usage limits<br>✅ Local execution (privacy)<br>✅ Highly customizable<br>✅ Active community  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ OCR requires additional dependencies (Tesseract)<br>❌ Less accurate on complex layouts<br>❌ Manual scalability  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">import</span> pdfplumber
+<span class="hljs-keyword">from</span> unstructured.partition.auto <span class="hljs-keyword">import</span> partition
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List, Dict
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">ingest_with_pdfplumber</span><span class="hljs-params">(pdf_path: str, chunk_size: int = <span class="hljs-number">1000</span>)</span> -&gt; List[Dict]:</span>
+    <span class="hljs-string">"""
+    Extracts text from PDF using pdfplumber
+    """</span>
+    chunks = []
+
+    <span class="hljs-keyword">with</span> pdfplumber.open(pdf_path) <span class="hljs-keyword">as</span> pdf:
+        <span class="hljs-keyword">for</span> page_num, page <span class="hljs-keyword">in</span> enumerate(pdf.pages, start=<span class="hljs-number">1</span>):
+            <span class="hljs-comment"># Extract text</span>
+            text = page.extract_text()
+
+            <span class="hljs-comment"># Extract tables</span>
+            tables = page.extract_tables()
+
+            <span class="hljs-comment"># Create text chunks</span>
+            <span class="hljs-keyword">if</span> text:
+                <span class="hljs-comment"># Split into fixed-size chunks</span>
+                words = text.split()
+                <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> range(<span class="hljs-number">0</span>, len(words), chunk_size):
+                    chunk_text = <span class="hljs-string">" "</span>.join(words[i:i+chunk_size])
+
+                    chunks.append({
+                        <span class="hljs-string">"content"</span>: chunk_text,
+                        <span class="hljs-string">"metadata"</span>: {
+                            <span class="hljs-string">"page"</span>: page_num,
+                            <span class="hljs-string">"source"</span>: pdf_path,
+                            <span class="hljs-string">"type"</span>: <span class="hljs-string">"text"</span>
+                        }
+                    })
+
+            <span class="hljs-comment"># Add tables as separate chunks</span>
+            <span class="hljs-keyword">for</span> table_idx, table <span class="hljs-keyword">in</span> enumerate(tables):
+                table_text = <span class="hljs-string">"\n"</span>.join([<span class="hljs-string">" | "</span>.join(row) <span class="hljs-keyword">for</span> row <span class="hljs-keyword">in</span> table])
+                chunks.append({
+                    <span class="hljs-string">"content"</span>: table_text,
+                    <span class="hljs-string">"metadata"</span>: {
+                        <span class="hljs-string">"page"</span>: page_num,
+                        <span class="hljs-string">"source"</span>: pdf_path,
+                        <span class="hljs-string">"type"</span>: <span class="hljs-string">"table"</span>,
+                        <span class="hljs-string">"table_index"</span>: table_idx
+                    }
+                })
+
+    <span class="hljs-keyword">return</span> chunks
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">ingest_with_unstructured</span><span class="hljs-params">(file_path: str)</span> -&gt; List[Dict]:</span>
+    <span class="hljs-string">"""
+    Extracts content using unstructured (supports multiple formats)
+    """</span>
+    <span class="hljs-comment"># Automatically partition document</span>
+    elements = partition(filename=file_path)
+
+    chunks = []
+    <span class="hljs-keyword">for</span> element <span class="hljs-keyword">in</span> elements:
+        chunks.append({
+            <span class="hljs-string">"content"</span>: str(element),
+            <span class="hljs-string">"metadata"</span>: {
+                <span class="hljs-string">"type"</span>: element.category,
+                <span class="hljs-string">"source"</span>: file_path
+            }
+        })
+
+    <span class="hljs-keyword">return</span> chunks
+
+<span class="hljs-comment"># Usage</span>
+chunks_pdfplumber = ingest_with_pdfplumber(<span class="hljs-string">"document.pdf"</span>)
+chunks_unstructured = ingest_with_unstructured(<span class="hljs-string">"document.docx"</span>)
+
+print(f<span class="hljs-string">"pdfplumber: {len(chunks_pdfplumber)} chunks"</span>)
+print(f<span class="hljs-string">"unstructured: {len(chunks_unstructured)} chunks"</span>)
+</code></pre>
+<hr>
+<h3 id="practical-comparison-ingestion">Practical Comparison: Ingestion</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Azure Document Intelligence</th>
+<th>pdfplumber/unstructured</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OCR</strong></td>
+<td>Excellent</td>
+<td>Requires additional Tesseract</td>
+</tr>
+<tr>
+<td><strong>Tables</strong></td>
+<td>Accurate automatic detection</td>
+<td>Good but requires tuning</td>
+</tr>
+<tr>
+<td><strong>Formats</strong></td>
+<td>PDF, images, Office</td>
+<td>Very broad (20+ formats)</td>
+</tr>
+<tr>
+<td><strong>Cost</strong></td>
+<td>~$1.50 per 1000 pages</td>
+<td>Free</td>
+</tr>
+<tr>
+<td><strong>Latency</strong></td>
+<td>2-5s per page</td>
+<td>0.5-2s per page</td>
+</tr>
+<tr>
+<td><strong>Scalability</strong></td>
+<td>Automatic</td>
+<td>Manual</td>
+</tr>
+<tr>
+<td><strong>Best for</strong></td>
+<td>Complex documents, production</td>
+<td>Prototyping, simple PDFs</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="best-practices-ingestion">Best Practices: Ingestion</h3>
+<ol>
+<li><strong>Intelligent chunking</strong>: Use semantic separators (paragraphs, sections) instead of cutting by characters</li>
+<li><strong>Preserve metadata</strong>: Save page, source, date, document type</li>
+<li><strong>Handle errors</strong>: Some documents will fail, implement retries and logs</li>
+<li><strong>Validation</strong>: Verify that extracted text makes sense</li>
+<li><strong>Cleanup</strong>: Remove repetitive headers/footers, excessive line breaks</li>
+</ol>
+<pre><code class="lang-python"><span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">chunk_text_semantically</span><span class="hljs-params">(text: str, max_chunk_size: int = <span class="hljs-number">1000</span>)</span> -&gt; List[str]:</span>
+    <span class="hljs-string">"""
+    Splits text respecting semantic boundaries
+    """</span>
+    paragraphs = text.split(<span class="hljs-string">"\n\n"</span>)
+    chunks = []
+    current_chunk = <span class="hljs-string">""</span>
+
+    <span class="hljs-keyword">for</span> para <span class="hljs-keyword">in</span> paragraphs:
+        <span class="hljs-keyword">if</span> len(current_chunk) + len(para) &lt;= max_chunk_size:
+            current_chunk += para + <span class="hljs-string">"\n\n"</span>
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-keyword">if</span> current_chunk:
+                chunks.append(current_chunk.strip())
+            current_chunk = para + <span class="hljs-string">"\n\n"</span>
+
+    <span class="hljs-keyword">if</span> current_chunk:
+        chunks.append(current_chunk.strip())
+
+    <span class="hljs-keyword">return</span> chunks
+</code></pre>
+<hr>
+<h2 id="stage-2-embedding-generation">Stage 2: Embedding Generation</h2>
+<h3 id="fundamental-concepts">Fundamental Concepts</h3>
+<p><strong>Embeddings</strong> are vector representations of text that capture semantic meaning. In RAG:</p>
+<ul>
+<li><strong>Enable semantic search</strong>: Find documents by meaning, not just keywords</li>
+<li><strong>Dense vectors</strong>: Typically 768, 1536, or 3072 dimensions</li>
+<li><strong>Cosine similarity</strong>: Measures how related two texts are</li>
+</ul>
+<h3 id="how-do-they-work-">How do they work?</h3>
+<pre><code><span class="hljs-attribute">Text</span>: <span class="hljs-string">"The cat sleeps"</span>
+          ↓ Embedding model
+<span class="hljs-attribute">Vector</span>: [<span class="hljs-number">0.12</span>, -<span class="hljs-number">0.45</span>, <span class="hljs-number">0.78</span>, ..., <span class="hljs-number">0.34</span>]  (<span class="hljs-number">1536</span> dimensions)
+
+<span class="hljs-attribute">Search</span>:
+<span class="hljs-attribute">Query</span>: <span class="hljs-string">"Feline resting"</span>
+Query <span class="hljs-attribute">vector</span>: [<span class="hljs-number">0.15</span>, -<span class="hljs-number">0.43</span>, <span class="hljs-number">0.81</span>, ..., <span class="hljs-number">0.32</span>]
+Cosine <span class="hljs-attribute">similarity</span>: <span class="hljs-number">0.89</span> → High relevance
+</code></pre><hr>
+<h3 id="azure-tool-azure-openai-embeddings">Azure Tool: Azure OpenAI Embeddings</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>text-embedding-3-small</strong>: 1536 dims, fast, economical</li>
+<li><strong>text-embedding-3-large</strong>: 3072 dims, maximum quality</li>
+<li><strong>text-embedding-ada-002</strong>: Previous model, still valid</li>
+<li><strong>Multilingual</strong>: Excellent support for multiple languages</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ State-of-the-art embedding quality<br>✅ Same infrastructure as Azure OpenAI<br>✅ Unified key management<br>✅ Enterprise support  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Cost per processed token<br>❌ Requires Azure connection<br>❌ Rate limits depending on tier  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> openai <span class="hljs-keyword">import</span> AzureOpenAI
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+
+<span class="hljs-comment"># Configuration</span>
+client = AzureOpenAI(
+    api_key=os.environ[<span class="hljs-string">"AZURE_OPENAI_KEY"</span>],
+    api_version=<span class="hljs-string">"2024-02-15-preview"</span>,
+    azure_endpoint=os.environ[<span class="hljs-string">"AZURE_OPENAI_ENDPOINT"</span>]
+)
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_embeddings_azure</span><span class="hljs-params">(texts: List[str], model: str = <span class="hljs-string">"text-embedding-3-small"</span>)</span>:</span>
+    <span class="hljs-string">"""
+    Generates embeddings using Azure OpenAI
+    """</span>
+    embeddings = []
+
+    <span class="hljs-comment"># Process in batches for efficiency</span>
+    batch_size = <span class="hljs-number">100</span>
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> range(<span class="hljs-number">0</span>, len(texts), batch_size):
+        batch = texts[i:i+batch_size]
+
+        response = client.embeddings.create(
+            input=batch,
+            model=model
+        )
+
+        batch_embeddings = [item.embedding <span class="hljs-keyword">for</span> item <span class="hljs-keyword">in</span> response.data]
+        embeddings.extend(batch_embeddings)
+
+    <span class="hljs-keyword">return</span> embeddings
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">calculate_similarity</span><span class="hljs-params">(embedding1: List[float], embedding2: List[float])</span> -&gt; float:</span>
+    <span class="hljs-string">"""
+    Calculates cosine similarity between two embeddings
+    """</span>
+    vec1 = np.array(embedding1)
+    vec2 = np.array(embedding2)
+
+    similarity = np.dot(vec1, vec2) / (np.linalg.norm(vec1) * np.linalg.norm(vec2))
+    <span class="hljs-keyword">return</span> float(similarity)
+
+<span class="hljs-comment"># Usage</span>
+texts = [
+    <span class="hljs-string">"Azure is a cloud computing platform"</span>,
+    <span class="hljs-string">"Microsoft Azure offers cloud services"</span>,
+    <span class="hljs-string">"Python is a programming language"</span>
+]
+
+embeddings = generate_embeddings_azure(texts)
+
+<span class="hljs-comment"># Calculate similarity between first and second text</span>
+similarity = calculate_similarity(embeddings[<span class="hljs-number">0</span>], embeddings[<span class="hljs-number">1</span>])
+print(f<span class="hljs-string">"Similarity between text 1 and 2: {similarity:.4f}"</span>)  <span class="hljs-comment"># ~0.85</span>
+
+similarity2 = calculate_similarity(embeddings[<span class="hljs-number">0</span>], embeddings[<span class="hljs-number">2</span>])
+print(f<span class="hljs-string">"Similarity between text 1 and 3: {similarity2:.4f}"</span>)  <span class="hljs-comment"># ~0.35</span>
+</code></pre>
+<hr>
+<h3 id="alternative-tool-sentence-transformers">Alternative Tool: sentence-transformers</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Hugging Face</strong>: Hundreds of available models</li>
+<li><strong>Local execution</strong>: CPU or GPU</li>
+<li><strong>Specialized models</strong>: By language, domain, task</li>
+<li><strong>Popular models</strong>: all-MiniLM-L6-v2, paraphrase-multilingual</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Completely free<br>✅ Total privacy (local)<br>✅ No rate limits<br>✅ Specialized models available  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Quality generally inferior to OpenAI<br>❌ Requires GPU for optimal speed<br>❌ More complex to scale  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> sentence_transformers <span class="hljs-keyword">import</span> SentenceTransformer
+<span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">LocalEmbedder</span>:</span>
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">__init__</span><span class="hljs-params">(self, model_name: str = <span class="hljs-string">"paraphrase-multilingual-MiniLM-L12-v2"</span>)</span>:</span>
+        <span class="hljs-string">"""
+        Initializes local embedding model
+        Recommended models:
+        - paraphrase-multilingual-MiniLM-L12-v2: Multilingual, 384 dims
+        - all-MiniLM-L6-v2: English, fast, 384 dims
+        - all-mpnet-base-v2: English, best quality, 768 dims
+        """</span>
+        self.model = SentenceTransformer(model_name)
+        self.dimension = self.model.get_sentence_embedding_dimension()
+        print(f<span class="hljs-string">"Model loaded: {model_name} ({self.dimension} dimensions)"</span>)
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">encode</span><span class="hljs-params">(self, texts: List[str], show_progress: bool = True)</span> -&gt; np.ndarray:</span>
+        <span class="hljs-string">"""
+        Generates embeddings for list of texts
+        """</span>
+        embeddings = self.model.encode(
+            texts,
+            show_progress_bar=show_progress,
+            batch_size=<span class="hljs-number">32</span>,
+            convert_to_numpy=<span class="hljs-keyword">True</span>
+        )
+        <span class="hljs-keyword">return</span> embeddings
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">similarity</span><span class="hljs-params">(self, text1: str, text2: str)</span> -&gt; float:</span>
+        <span class="hljs-string">"""
+        Calculates similarity between two texts
+        """</span>
+        embeddings = self.encode([text1, text2], show_progress=<span class="hljs-keyword">False</span>)
+        similarity = np.dot(embeddings[<span class="hljs-number">0</span>], embeddings[<span class="hljs-number">1</span>]) / (
+            np.linalg.norm(embeddings[<span class="hljs-number">0</span>]) * np.linalg.norm(embeddings[<span class="hljs-number">1</span>])
+        )
+        <span class="hljs-keyword">return</span> float(similarity)
+
+<span class="hljs-comment"># Usage</span>
+embedder = LocalEmbedder()
+
+texts = [
+    <span class="hljs-string">"Azure is a cloud computing platform"</span>,
+    <span class="hljs-string">"Microsoft Azure offers cloud services"</span>,
+    <span class="hljs-string">"Python is a programming language"</span>
+]
+
+embeddings = embedder.encode(texts)
+print(f<span class="hljs-string">"Shape: {embeddings.shape}"</span>)  <span class="hljs-comment"># (3, 384)</span>
+
+<span class="hljs-comment"># Similarities</span>
+sim_12 = embedder.similarity(texts[<span class="hljs-number">0</span>], texts[<span class="hljs-number">1</span>])
+sim_13 = embedder.similarity(texts[<span class="hljs-number">0</span>], texts[<span class="hljs-number">2</span>])
+
+print(f<span class="hljs-string">"Similarity 1-2: {sim_12:.4f}"</span>)  <span class="hljs-comment"># ~0.78</span>
+print(f<span class="hljs-string">"Similarity 1-3: {sim_13:.4f}"</span>)  <span class="hljs-comment"># ~0.25</span>
+</code></pre>
+<h4 id="model-comparison">Model Comparison</h4>
+<pre><code class="lang-python"><span class="hljs-comment"># Script to compare different models</span>
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">compare_embedding_models</span><span class="hljs-params">()</span>:</span>
+    models = [
+        <span class="hljs-string">"paraphrase-multilingual-MiniLM-L12-v2"</span>,
+        <span class="hljs-string">"all-MiniLM-L6-v2"</span>,
+        <span class="hljs-string">"all-mpnet-base-v2"</span>
+    ]
+
+    test_pairs = [
+        (<span class="hljs-string">"The dog runs"</span>, <span class="hljs-string">"The canine is running"</span>),
+        (<span class="hljs-string">"Machine learning"</span>, <span class="hljs-string">"Artificial intelligence"</span>),
+        (<span class="hljs-string">"Apple is a fruit"</span>, <span class="hljs-string">"Apple is a company"</span>)
+    ]
+
+    <span class="hljs-keyword">for</span> model_name <span class="hljs-keyword">in</span> models:
+        print(f<span class="hljs-string">"\n{'='*50}"</span>)
+        print(f<span class="hljs-string">"Model: {model_name}"</span>)
+        print(f<span class="hljs-string">"{'='*50}"</span>)
+
+        embedder = LocalEmbedder(model_name)
+
+        <span class="hljs-keyword">for</span> text1, text2 <span class="hljs-keyword">in</span> test_pairs:
+            sim = embedder.similarity(text1, text2)
+            print(f<span class="hljs-string">"{text1[:30]:30} &lt;-&gt; {text2[:30]:30} = {sim:.4f}"</span>)
+
+<span class="hljs-comment"># Run comparison</span>
+<span class="hljs-comment"># compare_embedding_models()</span>
+</code></pre>
+<hr>
+<h3 id="practical-comparison-embeddings">Practical Comparison: Embeddings</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Azure OpenAI</th>
+<th>sentence-transformers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Quality</strong></td>
+<td>Excellent (SOTA)</td>
+<td>Good to very good</td>
+</tr>
+<tr>
+<td><strong>Dimensions</strong></td>
+<td>1536 / 3072</td>
+<td>384 / 768 / 1024</td>
+</tr>
+<tr>
+<td><strong>Speed</strong></td>
+<td>50-100 texts/s</td>
+<td>10-50 texts/s (CPU)</td>
+</tr>
+<tr>
+<td><strong>Cost</strong></td>
+<td>$0.13 per 1M tokens</td>
+<td>Free</td>
+</tr>
+<tr>
+<td><strong>Languages</strong></td>
+<td>100+ languages</td>
+<td>Depends on model</td>
+</tr>
+<tr>
+<td><strong>Privacy</strong></td>
+<td>Data sent to Azure</td>
+<td>Local processing</td>
+</tr>
+<tr>
+<td><strong>Best for</strong></td>
+<td>Production, maximum quality</td>
+<td>Development, critical privacy</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="best-practices-embeddings">Best Practices: Embeddings</h3>
+<ol>
+<li><strong>Normalization</strong>: Ensure embeddings are normalized for cosine similarity</li>
+<li><strong>Batch processing</strong>: Process multiple texts together (more efficient)</li>
+<li><strong>Cache</strong>: Save embeddings to avoid recalculating</li>
+<li><strong>Consistent model</strong>: Use the same model for indexing and searching</li>
+<li><strong>Truncation</strong>: Handle texts exceeding model limit (8191 tokens for OpenAI)</li>
+</ol>
+<pre><code class="lang-python"><span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">embed_with_cache</span><span class="hljs-params">(texts: List[str], cache_file: str = <span class="hljs-string">"embeddings_cache.npz"</span>)</span>:</span>
+    <span class="hljs-string">"""
+    Generates embeddings with cache to avoid recalculation
+    """</span>
+    <span class="hljs-keyword">import</span> hashlib
+    <span class="hljs-keyword">import</span> pickle
+
+    <span class="hljs-comment"># Load cache if exists</span>
+    cache = {}
+    <span class="hljs-keyword">if</span> os.path.exists(cache_file):
+        <span class="hljs-keyword">with</span> open(cache_file, <span class="hljs-string">'rb'</span>) <span class="hljs-keyword">as</span> f:
+            cache = pickle.load(f)
+
+    embeddings = []
+    texts_to_embed = []
+    indices_to_embed = []
+
+    <span class="hljs-keyword">for</span> i, text <span class="hljs-keyword">in</span> enumerate(texts):
+        text_hash = hashlib.md5(text.encode()).hexdigest()
+        <span class="hljs-keyword">if</span> text_hash <span class="hljs-keyword">in</span> cache:
+            embeddings.append(cache[text_hash])
+        <span class="hljs-keyword">else</span>:
+            texts_to_embed.append(text)
+            indices_to_embed.append(i)
+            embeddings.append(<span class="hljs-keyword">None</span>)
+
+    <span class="hljs-comment"># Generate missing embeddings</span>
+    <span class="hljs-keyword">if</span> texts_to_embed:
+        new_embeddings = generate_embeddings_azure(texts_to_embed)
+        <span class="hljs-keyword">for</span> idx, embedding <span class="hljs-keyword">in</span> zip(indices_to_embed, new_embeddings):
+            embeddings[idx] = embedding
+            text_hash = hashlib.md5(texts[idx].encode()).hexdigest()
+            cache[text_hash] = embedding
+
+        <span class="hljs-comment"># Save cache</span>
+        <span class="hljs-keyword">with</span> open(cache_file, <span class="hljs-string">'wb'</span>) <span class="hljs-keyword">as</span> f:
+            pickle.dump(cache, f)
+
+    <span class="hljs-keyword">return</span> embeddings
+</code></pre>
+<hr>
+<h2 id="stage-3-vector-storage-and-retrieval">Stage 3: Vector Storage and Retrieval</h2>
+<h3 id="fundamental-concepts">Fundamental Concepts</h3>
+<p>A <strong>vector store</strong> (vector database) stores embeddings and enables efficient similarity search. Key features:</p>
+<ul>
+<li><strong>Approximate search</strong>: Algorithms like HNSW, IVF for speed</li>
+<li><strong>Metadata filtering</strong>: Combines vector search with traditional filters</li>
+<li><strong>Indexing</strong>: Specialized structures for billions of vectors</li>
+</ul>
+<h3 id="how-does-the-search-work-">How does the search work?</h3>
+<pre><code><span class="hljs-number">1.</span> User <span class="hljs-string">asks:</span> <span class="hljs-string">"How to configure Azure Functions?"</span>
+<span class="hljs-number">2.</span> Query → <span class="hljs-string">Embedding:</span> [<span class="hljs-number">0.23</span>, <span class="hljs-number">-0.56</span>, ...]
+<span class="hljs-number">3.</span> Vector Store <span class="hljs-string">searches:</span> Top K most similar vectors
+<span class="hljs-number">4.</span> <span class="hljs-string">Returns:</span> Documents with highest cosine similarity
+</code></pre><hr>
+<h3 id="azure-tool-azure-ai-search-vector-search-">Azure Tool: Azure AI Search (Vector Search)</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Hybrid search</strong>: Combines vector + full-text + semantic</li>
+<li><strong>Scalable indexes</strong>: Millions of documents</li>
+<li><strong>Advanced filtering</strong>: By metadata, dates, categories</li>
+<li><strong>Native integration</strong>: With Azure OpenAI and Document Intelligence</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Hybrid search (vector + text + semantic)<br>✅ Enterprise scalability<br>✅ Built-in security and roles<br>✅ Customizable scoring  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ More complex configuration<br>❌ Monthly cost per tier<br>❌ Moderate learning curve  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> azure.search.documents <span class="hljs-keyword">import</span> SearchClient
+<span class="hljs-keyword">from</span> azure.search.documents.indexes <span class="hljs-keyword">import</span> SearchIndexClient
+<span class="hljs-keyword">from</span> azure.search.documents.indexes.models <span class="hljs-keyword">import</span> (
+    SearchIndex,
+    SearchField,
+    SearchFieldDataType,
+    VectorSearch,
+    VectorSearchProfile,
+    HnswAlgorithmConfiguration
+)
+<span class="hljs-keyword">from</span> azure.core.credentials <span class="hljs-keyword">import</span> AzureKeyCredential
+<span class="hljs-keyword">import</span> os
+
+<span class="hljs-comment"># Configuration</span>
+service_endpoint = os.environ[<span class="hljs-string">"AZURE_SEARCH_ENDPOINT"</span>]
+key = os.environ[<span class="hljs-string">"AZURE_SEARCH_KEY"</span>]
+index_name = <span class="hljs-string">"rag-documents"</span>
+
+credential = AzureKeyCredential(key)
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">create_search_index</span><span class="hljs-params">(dimension: int = <span class="hljs-number">1536</span>)</span>:</span>
+    <span class="hljs-string">"""
+    Creates vector search index in Azure AI Search
+    """</span>
+    index_client = SearchIndexClient(service_endpoint, credential)
+
+    <span class="hljs-comment"># Define index fields</span>
+    fields = [
+        SearchField(
+            name=<span class="hljs-string">"id"</span>,
+            type=SearchFieldDataType.String,
+            key=<span class="hljs-keyword">True</span>
+        ),
+        SearchField(
+            name=<span class="hljs-string">"content"</span>,
+            type=SearchFieldDataType.String,
+            searchable=<span class="hljs-keyword">True</span>
+        ),
+        SearchField(
+            name=<span class="hljs-string">"embedding"</span>,
+            type=SearchFieldDataType.Collection(SearchFieldDataType.Single),
+            searchable=<span class="hljs-keyword">True</span>,
+            vector_search_dimensions=dimension,
+            vector_search_profile_name=<span class="hljs-string">"myHnswProfile"</span>
+        ),
+        SearchField(
+            name=<span class="hljs-string">"source"</span>,
+            type=SearchFieldDataType.String,
+            filterable=<span class="hljs-keyword">True</span>,
+            facetable=<span class="hljs-keyword">True</span>
+        ),
+        SearchField(
+            name=<span class="hljs-string">"page"</span>,
+            type=SearchFieldDataType.Int32,
+            filterable=<span class="hljs-keyword">True</span>
+        )
+    ]
+
+    <span class="hljs-comment"># Configure vector search</span>
+    vector_search = VectorSearch(
+        profiles=[
+            VectorSearchProfile(
+                name=<span class="hljs-string">"myHnswProfile"</span>,
+                algorithm_configuration_name=<span class="hljs-string">"myHnsw"</span>
+            )
+        ],
+        algorithms=[
+            HnswAlgorithmConfiguration(
+                name=<span class="hljs-string">"myHnsw"</span>,
+                parameters={
+                    <span class="hljs-string">"m"</span>: <span class="hljs-number">4</span>,
+                    <span class="hljs-string">"efConstruction"</span>: <span class="hljs-number">400</span>,
+                    <span class="hljs-string">"efSearch"</span>: <span class="hljs-number">500</span>,
+                    <span class="hljs-string">"metric"</span>: <span class="hljs-string">"cosine"</span>
+                }
+            )
+        ]
+    )
+
+    <span class="hljs-comment"># Create index</span>
+    index = SearchIndex(
+        name=index_name,
+        fields=fields,
+        vector_search=vector_search
+    )
+
+    index_client.create_or_update_index(index)
+    print(f<span class="hljs-string">"Index '{index_name}' created successfully"</span>)
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">index_documents</span><span class="hljs-params">(documents: List[Dict])</span>:</span>
+    <span class="hljs-string">"""
+    Indexes documents with embeddings in Azure AI Search
+    """</span>
+    search_client = SearchClient(service_endpoint, index_name, credential)
+
+    <span class="hljs-comment"># Format documents</span>
+    docs_to_index = []
+    <span class="hljs-keyword">for</span> i, doc <span class="hljs-keyword">in</span> enumerate(documents):
+        docs_to_index.append({
+            <span class="hljs-string">"id"</span>: str(i),
+            <span class="hljs-string">"content"</span>: doc[<span class="hljs-string">"content"</span>],
+            <span class="hljs-string">"embedding"</span>: doc[<span class="hljs-string">"embedding"</span>],
+            <span class="hljs-string">"source"</span>: doc[<span class="hljs-string">"metadata"</span>].get(<span class="hljs-string">"source"</span>, <span class="hljs-string">"unknown"</span>),
+            <span class="hljs-string">"page"</span>: doc[<span class="hljs-string">"metadata"</span>].get(<span class="hljs-string">"page"</span>, <span class="hljs-number">0</span>)
+        })
+
+    <span class="hljs-comment"># Index in batches</span>
+    result = search_client.upload_documents(documents=docs_to_index)
+    print(f<span class="hljs-string">"Indexed {len(result)} documents"</span>)
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">search_documents</span><span class="hljs-params">(query_embedding: List[float], top_k: int = <span class="hljs-number">5</span>, filter_source: str = None)</span>:</span>
+    <span class="hljs-string">"""
+    Searches documents by vector similarity
+    """</span>
+    search_client = SearchClient(service_endpoint, index_name, credential)
+
+    <span class="hljs-comment"># Build filter if specified</span>
+    filter_expr = f<span class="hljs-string">"source eq '{filter_source}'"</span> <span class="hljs-keyword">if</span> filter_source <span class="hljs-keyword">else</span> <span class="hljs-keyword">None</span>
+
+    <span class="hljs-comment"># Perform vector search</span>
+    results = search_client.search(
+        search_text=<span class="hljs-keyword">None</span>,
+        vector_queries=[{
+            <span class="hljs-string">"kind"</span>: <span class="hljs-string">"vector"</span>,
+            <span class="hljs-string">"vector"</span>: query_embedding,
+            <span class="hljs-string">"fields"</span>: <span class="hljs-string">"embedding"</span>,
+            <span class="hljs-string">"k"</span>: top_k
+        }],
+        filter=filter_expr,
+        select=[<span class="hljs-string">"content"</span>, <span class="hljs-string">"source"</span>, <span class="hljs-string">"page"</span>]
+    )
+
+    <span class="hljs-comment"># Process results</span>
+    documents = []
+    <span class="hljs-keyword">for</span> result <span class="hljs-keyword">in</span> results:
+        documents.append({
+            <span class="hljs-string">"content"</span>: result[<span class="hljs-string">"content"</span>],
+            <span class="hljs-string">"source"</span>: result[<span class="hljs-string">"source"</span>],
+            <span class="hljs-string">"page"</span>: result[<span class="hljs-string">"page"</span>],
+            <span class="hljs-string">"score"</span>: result[<span class="hljs-string">"@search.score"</span>]
+        })
+
+    <span class="hljs-keyword">return</span> documents
+
+<span class="hljs-comment"># Complete usage</span>
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+    <span class="hljs-comment"># 1. Create index</span>
+    create_search_index(dimension=<span class="hljs-number">1536</span>)
+
+    <span class="hljs-comment"># 2. Prepare documents with embeddings</span>
+    sample_docs = [
+        {
+            <span class="hljs-string">"content"</span>: <span class="hljs-string">"Azure Functions allows running code without managing servers"</span>,
+            <span class="hljs-string">"embedding"</span>: generate_embeddings_azure([<span class="hljs-string">"Azure Functions allows running code without managing servers"</span>])[<span class="hljs-number">0</span>],
+            <span class="hljs-string">"metadata"</span>: {<span class="hljs-string">"source"</span>: <span class="hljs-string">"azure_docs.pdf"</span>, <span class="hljs-string">"page"</span>: <span class="hljs-number">1</span>}
+        },
+        {
+            <span class="hljs-string">"content"</span>: <span class="hljs-string">"Azure OpenAI provides access to GPT-4 and GPT-4o models"</span>,
+            <span class="hljs-string">"embedding"</span>: generate_embeddings_azure([<span class="hljs-string">"Azure OpenAI provides access to GPT-4 and GPT-4o models"</span>])[<span class="hljs-number">0</span>],
+            <span class="hljs-string">"metadata"</span>: {<span class="hljs-string">"source"</span>: <span class="hljs-string">"azure_docs.pdf"</span>, <span class="hljs-string">"page"</span>: <span class="hljs-number">5</span>}
+        }
+    ]
+
+    <span class="hljs-comment"># 3. Index documents</span>
+    index_documents(sample_docs)
+
+    <span class="hljs-comment"># 4. Search</span>
+    query = <span class="hljs-string">"How to run serverless code in Azure?"</span>
+    query_embedding = generate_embeddings_azure([query])[<span class="hljs-number">0</span>]
+
+    results = search_documents(query_embedding, top_k=<span class="hljs-number">3</span>)
+    <span class="hljs-keyword">for</span> doc <span class="hljs-keyword">in</span> results:
+        print(f<span class="hljs-string">"Score: {doc['score']:.4f} | {doc['content'][:50]}..."</span>)
+</code></pre>
+<h4 id="hybrid-search-vector-text-">Hybrid Search (Vector + Text)</h4>
+<p>One of the most powerful features of Azure AI Search is <strong>hybrid search</strong>:</p>
+<pre><code class="lang-python"><span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">hybrid_search</span><span class="hljs-params">(query: str, query_embedding: List[float], top_k: int = <span class="hljs-number">5</span>)</span>:</span>
+    <span class="hljs-string">"""
+    Combines vector search with full-text search
+    """</span>
+    search_client = SearchClient(service_endpoint, index_name, credential)
+
+    results = search_client.search(
+        search_text=query,  <span class="hljs-comment"># Text search</span>
+        vector_queries=[{
+            <span class="hljs-string">"kind"</span>: <span class="hljs-string">"vector"</span>,
+            <span class="hljs-string">"vector"</span>: query_embedding,
+            <span class="hljs-string">"fields"</span>: <span class="hljs-string">"embedding"</span>,
+            <span class="hljs-string">"k"</span>: top_k
+        }],
+        select=[<span class="hljs-string">"content"</span>, <span class="hljs-string">"source"</span>, <span class="hljs-string">"page"</span>],
+        top=top_k
+    )
+
+    <span class="hljs-keyword">return</span> [
+        {
+            <span class="hljs-string">"content"</span>: r[<span class="hljs-string">"content"</span>],
+            <span class="hljs-string">"source"</span>: r[<span class="hljs-string">"source"</span>],
+            <span class="hljs-string">"score"</span>: r[<span class="hljs-string">"@search.score"</span>]
+        }
+        <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> results
+    ]
+
+<span class="hljs-comment"># Hybrid search combines:</span>
+<span class="hljs-comment"># - Semantic relevance (vectors)</span>
+<span class="hljs-comment"># - Exact keyword matching (BM25)</span>
+<span class="hljs-comment"># Result: Higher retrieval precision</span>
+</code></pre>
+<hr>
+<h3 id="alternative-tool-pinecone">Alternative Tool: Pinecone</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Serverless</strong>: No infrastructure management</li>
+<li><strong>Massive scalability</strong>: Billions of vectors</li>
+<li><strong>Low latency</strong>: Queries in milliseconds</li>
+<li><strong>Namespaces</strong>: Logical vector organization</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Extremely fast and scalable<br>✅ Simple and well-documented API<br>✅ Generous free tier for development<br>✅ Efficient metadata filtering  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Paid service for production<br>❌ External service dependency<br>❌ No native full-text search  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> pinecone <span class="hljs-keyword">import</span> Pinecone, ServerlessSpec
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List, Dict
+
+<span class="hljs-comment"># Configuration</span>
+pc = Pinecone(api_key=os.environ[<span class="hljs-string">"PINECONE_API_KEY"</span>])
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">create_pinecone_index</span><span class="hljs-params">(index_name: str, dimension: int = <span class="hljs-number">1536</span>)</span>:</span>
+    <span class="hljs-string">"""
+    Creates an index in Pinecone
+    """</span>
+    <span class="hljs-comment"># Check if exists</span>
+    <span class="hljs-keyword">if</span> index_name <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> pc.list_indexes().names():
+        pc.create_index(
+            name=index_name,
+            dimension=dimension,
+            metric=<span class="hljs-string">"cosine"</span>,
+            spec=ServerlessSpec(
+                cloud=<span class="hljs-string">"aws"</span>,
+                region=<span class="hljs-string">"us-east-1"</span>
+            )
+        )
+        print(f<span class="hljs-string">"Index '{index_name}' created"</span>)
+    <span class="hljs-keyword">else</span>:
+        print(f<span class="hljs-string">"Index '{index_name}' already exists"</span>)
+
+    <span class="hljs-keyword">return</span> pc.Index(index_name)
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">upsert_documents_pinecone</span><span class="hljs-params">(index, documents: List[Dict])</span>:</span>
+    <span class="hljs-string">"""
+    Inserts or updates documents in Pinecone
+    """</span>
+    vectors = []
+    <span class="hljs-keyword">for</span> i, doc <span class="hljs-keyword">in</span> enumerate(documents):
+        vectors.append({
+            <span class="hljs-string">"id"</span>: f<span class="hljs-string">"doc_{i}"</span>,
+            <span class="hljs-string">"values"</span>: doc[<span class="hljs-string">"embedding"</span>],
+            <span class="hljs-string">"metadata"</span>: {
+                <span class="hljs-string">"content"</span>: doc[<span class="hljs-string">"content"</span>],
+                <span class="hljs-string">"source"</span>: doc[<span class="hljs-string">"metadata"</span>].get(<span class="hljs-string">"source"</span>, <span class="hljs-string">"unknown"</span>),
+                <span class="hljs-string">"page"</span>: doc[<span class="hljs-string">"metadata"</span>].get(<span class="hljs-string">"page"</span>, <span class="hljs-number">0</span>)
+            }
+        })
+
+    <span class="hljs-comment"># Upsert in batches of 100</span>
+    batch_size = <span class="hljs-number">100</span>
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> range(<span class="hljs-number">0</span>, len(vectors), batch_size):
+        batch = vectors[i:i+batch_size]
+        index.upsert(vectors=batch)
+
+    print(f<span class="hljs-string">"Inserted {len(vectors)} documents"</span>)
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">search_pinecone</span><span class="hljs-params">(index, query_embedding: List[float], top_k: int = <span class="hljs-number">5</span>, 
+                    filter_source: str = None)</span> -&gt; List[Dict]:</span>
+    <span class="hljs-string">"""
+    Similarity search in Pinecone
+    """</span>
+    <span class="hljs-comment"># Build filter</span>
+    filter_dict = <span class="hljs-keyword">None</span>
+    <span class="hljs-keyword">if</span> filter_source:
+        filter_dict = {<span class="hljs-string">"source"</span>: {<span class="hljs-string">"$eq"</span>: filter_source}}
+
+    results = index.query(
+        vector=query_embedding,
+        top_k=top_k,
+        include_metadata=<span class="hljs-keyword">True</span>,
+        filter=filter_dict
+    )
+
+    documents = []
+    <span class="hljs-keyword">for</span> match <span class="hljs-keyword">in</span> results[<span class="hljs-string">"matches"</span>]:
+        documents.append({
+            <span class="hljs-string">"content"</span>: match[<span class="hljs-string">"metadata"</span>][<span class="hljs-string">"content"</span>],
+            <span class="hljs-string">"source"</span>: match[<span class="hljs-string">"metadata"</span>][<span class="hljs-string">"source"</span>],
+            <span class="hljs-string">"page"</span>: match[<span class="hljs-string">"metadata"</span>][<span class="hljs-string">"page"</span>],
+            <span class="hljs-string">"score"</span>: match[<span class="hljs-string">"score"</span>]
+        })
+
+    <span class="hljs-keyword">return</span> documents
+
+<span class="hljs-comment"># Complete usage</span>
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+    <span class="hljs-comment"># 1. Create index</span>
+    index = create_pinecone_index(<span class="hljs-string">"rag-documents"</span>, dimension=<span class="hljs-number">1536</span>)
+
+    <span class="hljs-comment"># 2. Prepare documents (assuming embeddings already generated)</span>
+    documents = [
+        {
+            <span class="hljs-string">"content"</span>: <span class="hljs-string">"RAG combines retrieval with text generation"</span>,
+            <span class="hljs-string">"embedding"</span>: [<span class="hljs-number">0.1</span>, <span class="hljs-number">0.2</span>, ...],  <span class="hljs-comment"># 1536 dim vector</span>
+            <span class="hljs-string">"metadata"</span>: {<span class="hljs-string">"source"</span>: <span class="hljs-string">"manual.pdf"</span>, <span class="hljs-string">"page"</span>: <span class="hljs-number">1</span>}
+        }
+    ]
+
+    <span class="hljs-comment"># 3. Index</span>
+    upsert_documents_pinecone(index, documents)
+
+    <span class="hljs-comment"># 4. Search</span>
+    query_embedding = [<span class="hljs-number">0.15</span>, <span class="hljs-number">0.25</span>, ...]  <span class="hljs-comment"># Query embedding</span>
+    results = search_pinecone(index, query_embedding, top_k=<span class="hljs-number">5</span>)
+
+    <span class="hljs-keyword">for</span> doc <span class="hljs-keyword">in</span> results:
+        print(f<span class="hljs-string">"Score: {doc['score']:.4f} | {doc['content'][:50]}..."</span>)
+</code></pre>
+<hr>
+<h3 id="alternative-tool-chromadb">Alternative Tool: ChromaDB</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Open-source</strong>: Completely free</li>
+<li><strong>Local execution</strong>: No external dependencies</li>
+<li><strong>Embedded or server</strong>: Flexible architecture</li>
+<li><strong>Python-first</strong>: Intuitive API</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Completely free and open-source<br>✅ Local execution (maximum privacy)<br>✅ Easy to configure and use<br>✅ Optional persistence  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Less scalable than cloud solutions<br>❌ No advanced hybrid search<br>❌ Limited performance with millions of documents  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">import</span> chromadb
+<span class="hljs-keyword">from</span> chromadb.config <span class="hljs-keyword">import</span> Settings
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List, Dict
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">ChromaVectorStore</span>:</span>
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">__init__</span><span class="hljs-params">(self, collection_name: str = <span class="hljs-string">"rag_documents"</span>, persist_dir: str = <span class="hljs-string">"./chroma_db"</span>)</span>:</span>
+        <span class="hljs-string">"""
+        Initializes ChromaDB with persistence
+        """</span>
+        self.client = chromadb.PersistentClient(path=persist_dir)
+
+        <span class="hljs-comment"># Create or get collection</span>
+        self.collection = self.client.get_or_create_collection(
+            name=collection_name,
+            metadata={<span class="hljs-string">"hnsw:space"</span>: <span class="hljs-string">"cosine"</span>}  <span class="hljs-comment"># Use cosine similarity</span>
+        )
+
+        print(f<span class="hljs-string">"Collection '{collection_name}' ready ({self.collection.count()} documents)"</span>)
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">add_documents</span><span class="hljs-params">(self, documents: List[Dict])</span>:</span>
+        <span class="hljs-string">"""
+        Adds documents to the collection
+        """</span>
+        ids = []
+        embeddings = []
+        contents = []
+        metadatas = []
+
+        <span class="hljs-keyword">for</span> i, doc <span class="hljs-keyword">in</span> enumerate(documents):
+            ids.append(f<span class="hljs-string">"doc_{i}_{hash(doc['content']) % 10000}"</span>)
+            embeddings.append(doc[<span class="hljs-string">"embedding"</span>])
+            contents.append(doc[<span class="hljs-string">"content"</span>])
+            metadatas.append({
+                <span class="hljs-string">"source"</span>: doc[<span class="hljs-string">"metadata"</span>].get(<span class="hljs-string">"source"</span>, <span class="hljs-string">"unknown"</span>),
+                <span class="hljs-string">"page"</span>: doc[<span class="hljs-string">"metadata"</span>].get(<span class="hljs-string">"page"</span>, <span class="hljs-number">0</span>)
+            })
+
+        self.collection.add(
+            ids=ids,
+            embeddings=embeddings,
+            documents=contents,
+            metadatas=metadatas
+        )
+
+        print(f<span class="hljs-string">"Added {len(documents)} documents"</span>)
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">search</span><span class="hljs-params">(self, query_embedding: List[float], top_k: int = <span class="hljs-number">5</span>, 
+               filter_source: str = None)</span> -&gt; List[Dict]:</span>
+        <span class="hljs-string">"""
+        Similarity search
+        """</span>
+        <span class="hljs-comment"># Build filter</span>
+        where_filter = <span class="hljs-keyword">None</span>
+        <span class="hljs-keyword">if</span> filter_source:
+            where_filter = {<span class="hljs-string">"source"</span>: {<span class="hljs-string">"$eq"</span>: filter_source}}
+
+        results = self.collection.query(
+            query_embeddings=[query_embedding],
+            n_results=top_k,
+            where=where_filter,
+            include=[<span class="hljs-string">"documents"</span>, <span class="hljs-string">"metadatas"</span>, <span class="hljs-string">"distances"</span>]
+        )
+
+        documents = []
+        <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> range(len(results[<span class="hljs-string">"documents"</span>][<span class="hljs-number">0</span>])):
+            <span class="hljs-comment"># Chroma returns distance, convert to similarity</span>
+            similarity = <span class="hljs-number">1</span> - results[<span class="hljs-string">"distances"</span>][<span class="hljs-number">0</span>][i]
+
+            documents.append({
+                <span class="hljs-string">"content"</span>: results[<span class="hljs-string">"documents"</span>][<span class="hljs-number">0</span>][i],
+                <span class="hljs-string">"source"</span>: results[<span class="hljs-string">"metadatas"</span>][<span class="hljs-number">0</span>][i][<span class="hljs-string">"source"</span>],
+                <span class="hljs-string">"page"</span>: results[<span class="hljs-string">"metadatas"</span>][<span class="hljs-number">0</span>][i][<span class="hljs-string">"page"</span>],
+                <span class="hljs-string">"score"</span>: similarity
+            })
+
+        <span class="hljs-keyword">return</span> documents
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">delete_collection</span><span class="hljs-params">(self)</span>:</span>
+        <span class="hljs-string">"""
+        Deletes the entire collection
+        """</span>
+        self.client.delete_collection(self.collection.name)
+        print(<span class="hljs-string">"Collection deleted"</span>)
+
+<span class="hljs-comment"># Complete usage</span>
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+    <span class="hljs-keyword">from</span> sentence_transformers <span class="hljs-keyword">import</span> SentenceTransformer
+
+    <span class="hljs-comment"># Initialize embedder and vector store</span>
+    embedder = SentenceTransformer(<span class="hljs-string">"paraphrase-multilingual-MiniLM-L12-v2"</span>)
+    vector_store = ChromaVectorStore(<span class="hljs-string">"my_rag"</span>)
+
+    <span class="hljs-comment"># Sample documents</span>
+    texts = [
+        <span class="hljs-string">"Python is a versatile programming language"</span>,
+        <span class="hljs-string">"Machine learning uses algorithms to learn from data"</span>,
+        <span class="hljs-string">"RAG improves LLM responses with external context"</span>
+    ]
+
+    <span class="hljs-comment"># Generate embeddings and add documents</span>
+    embeddings = embedder.encode(texts).tolist()
+
+    documents = [
+        {
+            <span class="hljs-string">"content"</span>: text,
+            <span class="hljs-string">"embedding"</span>: emb,
+            <span class="hljs-string">"metadata"</span>: {<span class="hljs-string">"source"</span>: <span class="hljs-string">"tutorial.pdf"</span>, <span class="hljs-string">"page"</span>: i+<span class="hljs-number">1</span>}
+        }
+        <span class="hljs-keyword">for</span> i, (text, emb) <span class="hljs-keyword">in</span> enumerate(zip(texts, embeddings))
+    ]
+
+    vector_store.add_documents(documents)
+
+    <span class="hljs-comment"># Search</span>
+    query = <span class="hljs-string">"What is artificial intelligence?"</span>
+    query_embedding = embedder.encode([query])[<span class="hljs-number">0</span>].tolist()
+
+    results = vector_store.search(query_embedding, top_k=<span class="hljs-number">2</span>)
+
+    <span class="hljs-keyword">for</span> doc <span class="hljs-keyword">in</span> results:
+        print(f<span class="hljs-string">"Score: {doc['score']:.4f}"</span>)
+        print(f<span class="hljs-string">"Content: {doc['content']}"</span>)
+        print(<span class="hljs-string">"---"</span>)
+</code></pre>
+<hr>
+<h3 id="practical-comparison-vector-stores">Practical Comparison: Vector Stores</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Azure AI Search</th>
+<th>Pinecone</th>
+<th>ChromaDB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Type</strong></td>
+<td>Cloud managed</td>
+<td>Cloud managed</td>
+<td>Open-source</td>
+</tr>
+<tr>
+<td><strong>Scalability</strong></td>
+<td>Very high</td>
+<td>Very high</td>
+<td>Moderate</td>
+</tr>
+<tr>
+<td><strong>Hybrid search</strong></td>
+<td>✅ Native</td>
+<td>❌ Vector only</td>
+<td>❌ Vector only</td>
+</tr>
+<tr>
+<td><strong>Cost</strong></td>
+<td>$$$$</td>
+<td>$$$</td>
+<td>Free</td>
+</tr>
+<tr>
+<td><strong>Latency</strong></td>
+<td>~50ms</td>
+<td>~20ms</td>
+<td>~10ms (local)</td>
+</tr>
+<tr>
+<td><strong>Max vectors</strong></td>
+<td>Millions</td>
+<td>Billions</td>
+<td>Thousands/Millions</td>
+</tr>
+<tr>
+<td><strong>Metadata filtering</strong></td>
+<td>Very powerful</td>
+<td>Powerful</td>
+<td>Basic</td>
+</tr>
+<tr>
+<td><strong>Setup</strong></td>
+<td>Moderate</td>
+<td>Easy</td>
+<td>Very easy</td>
+</tr>
+<tr>
+<td><strong>Best for</strong></td>
+<td>Enterprise, hybrid</td>
+<td>Production, scale</td>
+<td>Development, POC</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="best-practices-vector-stores">Best Practices: Vector Stores</h3>
+<ol>
+<li><strong>Choose the right index</strong>: HNSW for quality, IVF for speed</li>
+<li><strong>Optimize top_k</strong>: More results isn&#39;t always better (noise)</li>
+<li><strong>Use filters</strong>: Reduce search space with metadata</li>
+<li><strong>Monitor latency</strong>: Set SLAs and alerts</li>
+<li><strong>Regular backup</strong>: Indexes are expensive to rebuild</li>
+</ol>
+<pre><code class="lang-python"><span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">VectorStoreManager</span>:</span>
+    <span class="hljs-string">""</span><span class="hljs-string">"
+    Wrapper class to abstract the specific vector store
+    "</span><span class="hljs-string">""</span>
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">__init__</span><span class="hljs-params">(<span class="hljs-keyword">self</span>, <span class="hljs-symbol">store_type:</span> str = <span class="hljs-string">"chroma"</span>, **kwargs)</span></span>:
+        <span class="hljs-keyword">self</span>.store_type = store_type
+
+        <span class="hljs-keyword">if</span> store_type == <span class="hljs-string">"chroma"</span>:
+            <span class="hljs-keyword">self</span>.store = ChromaVectorStore(**kwargs)
+        elif store_type == <span class="hljs-string">"pinecone"</span>:
+            <span class="hljs-keyword">self</span>.index = create_pinecone_index(**kwargs)
+        elif store_type == <span class="hljs-string">"azure"</span>:
+            create_search_index(**kwargs)
+            <span class="hljs-keyword">self</span>.store = None  <span class="hljs-comment"># Uses global functions</span>
+        <span class="hljs-symbol">else:</span>
+            raise ValueError(f<span class="hljs-string">"Store type '{store_type}' not supported"</span>)
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">add</span><span class="hljs-params">(<span class="hljs-keyword">self</span>, <span class="hljs-symbol">documents:</span> List[Dict])</span></span>:
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">self</span>.store_type == <span class="hljs-string">"chroma"</span>:
+            <span class="hljs-keyword">self</span>.store.add_documents(documents)
+        elif <span class="hljs-keyword">self</span>.store_type == <span class="hljs-string">"pinecone"</span>:
+            upsert_documents_pinecone(<span class="hljs-keyword">self</span>.index, documents)
+        elif <span class="hljs-keyword">self</span>.store_type == <span class="hljs-string">"azure"</span>:
+            index_documents(documents)
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">search</span><span class="hljs-params">(<span class="hljs-keyword">self</span>, <span class="hljs-symbol">query_embedding:</span> List[float], <span class="hljs-symbol">top_k:</span> int = <span class="hljs-number">5</span>)</span></span> -&gt; List[Dict]:
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">self</span>.store_type == <span class="hljs-string">"chroma"</span>:
+            <span class="hljs-keyword">return</span> <span class="hljs-keyword">self</span>.store.search(query_embedding, top_k)
+        elif <span class="hljs-keyword">self</span>.store_type == <span class="hljs-string">"pinecone"</span>:
+            <span class="hljs-keyword">return</span> search_pinecone(<span class="hljs-keyword">self</span>.index, query_embedding, top_k)
+        elif <span class="hljs-keyword">self</span>.store_type == <span class="hljs-string">"azure"</span>:
+            <span class="hljs-keyword">return</span> search_documents(query_embedding, top_k)
+
+<span class="hljs-comment"># Usage - easy to switch between backends</span>
+store = VectorStoreManager(<span class="hljs-string">"chroma"</span>, collection_name=<span class="hljs-string">"test"</span>)
+<span class="hljs-comment"># store = VectorStoreManager("pinecone", index_name="test", dimension=1536)</span>
+<span class="hljs-comment"># store = VectorStoreManager("azure", dimension=1536)</span>
+</code></pre>
+<hr>
+<h2 id="stage-4-response-generation">Stage 4: Response Generation</h2>
+<h3 id="fundamental-concepts">Fundamental Concepts</h3>
+<p><strong>Generation</strong> is where the LLM produces responses based on the retrieved context. This stage is the &quot;heart&quot; of RAG:</p>
+<ul>
+<li><strong>Prompt engineering</strong>: How to structure context for the model</li>
+<li><strong>Grounding</strong>: Anchoring responses in real documents</li>
+<li><strong>Hallucination control</strong>: Techniques for context-faithful responses</li>
+<li><strong>Streaming</strong>: Real-time responses for better UX</li>
+</ul>
+<h3 id="anatomy-of-a-rag-prompt">Anatomy of a RAG Prompt</h3>
+<pre><code>┌─────────────────────────────────────────────────────────┐
+│ <span class="hljs-type">SYSTEM</span> <span class="hljs-type">PROMPT</span>                                           │
+│ <span class="hljs-comment">"You are an assistant that responds based only on      │
+│  the provided context..."</span>                               │
+├─────────────────────────────────────────────────────────┤
+│ <span class="hljs-type">RETRIEVED</span> <span class="hljs-type">CONTEXT</span>                                       │
+│ [<span class="hljs-type">Document</span> <span class="hljs-number">1</span>]: <span class="hljs-comment">"Azure Functions is a service..."</span>         │
+│ [<span class="hljs-type">Document</span> <span class="hljs-number">2</span>]: <span class="hljs-comment">"To configure triggers..."</span>                │
+│ [<span class="hljs-type">Document</span> <span class="hljs-number">3</span>]: <span class="hljs-comment">"Bindings allow..."</span>                       │
+├─────────────────────────────────────────────────────────┤
+│ <span class="hljs-type">USER</span> <span class="hljs-type">QUESTION</span>                                           │
+│ <span class="hljs-comment">"How do I configure an HTTP trigger in Azure Functions?"</span>│
+├─────────────────────────────────────────────────────────┤
+│ <span class="hljs-type">ADDITIONAL</span> <span class="hljs-type">INSTRUCTIONS</span>                                 │
+│ <span class="hljs-comment">"If you cannot find the answer in the context,         │
+│  indicate that you don't have enough information."</span>      │
+└─────────────────────────────────────────────────────────┘
+</code></pre><hr>
+<h3 id="azure-tool-azure-openai-gpt-4-gpt-4o-">Azure Tool: Azure OpenAI (GPT-4 / GPT-4o)</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>GPT-4o</strong>: Latest model, multimodal, fast</li>
+<li><strong>GPT-4 Turbo</strong>: 128K context, excellent reasoning</li>
+<li><strong>GPT-4</strong>: Base model, very reliable</li>
+<li><strong>Enterprise security</strong>: Data not used for training</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ State-of-the-art models<br>✅ Data remains in your Azure tenant<br>✅ Regulatory compliance (GDPR, HIPAA)<br>✅ Integration with other Azure services<br>✅ Configurable content filtering  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Cost per token (input and output)<br>❌ Requires approval for some models<br>❌ Rate limits depending on tier  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> openai <span class="hljs-keyword">import</span> AzureOpenAI
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List, Dict, Generator
+
+<span class="hljs-comment"># Configuration</span>
+client = AzureOpenAI(
+    api_key=os.environ[<span class="hljs-string">"AZURE_OPENAI_KEY"</span>],
+    api_version=<span class="hljs-string">"2024-02-15-preview"</span>,
+    azure_endpoint=os.environ[<span class="hljs-string">"AZURE_OPENAI_ENDPOINT"</span>]
+)
+
+<span class="hljs-comment"># Deployment names (configured in Azure Portal)</span>
+GPT4_DEPLOYMENT = <span class="hljs-string">"gpt-4o"</span>  <span class="hljs-comment"># or "gpt-4", "gpt-4-turbo"</span>
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">create_rag_prompt</span><span class="hljs-params">(question: str, context_docs: List[Dict], 
+                      system_prompt: str = None)</span> -&gt; List[Dict]:</span>
+    <span class="hljs-string">"""
+    Builds the prompt for RAG with retrieved context
+    """</span>
+    <span class="hljs-keyword">if</span> system_prompt <span class="hljs-keyword">is</span> <span class="hljs-keyword">None</span>:
+        system_prompt = <span class="hljs-string">"""You are an expert assistant that answers questions based 
+ONLY on the provided context. 
+
+Important rules:
+1. Answer only with information from the context
+2. If you cannot find the answer, say "I don't have enough information to answer"
+3. Cite sources when possible (e.g.: "According to document X...")
+4. Be concise but complete
+5. Use Markdown format when appropriate"""</span>
+
+    <span class="hljs-comment"># Format context</span>
+    context_text = <span class="hljs-string">"\n\n"</span>.join([
+        f<span class="hljs-string">"[Document {i+1} - {doc.get('source', 'Unknown source')}, "</span>
+        f<span class="hljs-string">"Page {doc.get('page', 'N/A')}]:\n{doc['content']}"</span>
+        <span class="hljs-keyword">for</span> i, doc <span class="hljs-keyword">in</span> enumerate(context_docs)
+    ])
+
+    messages = [
+        {<span class="hljs-string">"role"</span>: <span class="hljs-string">"system"</span>, <span class="hljs-string">"content"</span>: system_prompt},
+        {<span class="hljs-string">"role"</span>: <span class="hljs-string">"user"</span>, <span class="hljs-string">"content"</span>: f<span class="hljs-string">"""Context:
+{context_text}
+
+---
+
+Question: {question}
+
+Answer based only on the context above."""</span>}
+    ]
+
+    <span class="hljs-keyword">return</span> messages
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_response_azure</span><span class="hljs-params">(question: str, context_docs: List[Dict], 
+                            temperature: float = <span class="hljs-number">0.3</span>,
+                            max_tokens: int = <span class="hljs-number">1000</span>)</span> -&gt; str:</span>
+    <span class="hljs-string">"""
+    Generates response using Azure OpenAI
+    """</span>
+    messages = create_rag_prompt(question, context_docs)
+
+    response = client.chat.completions.create(
+        model=GPT4_DEPLOYMENT,
+        messages=messages,
+        temperature=temperature,
+        max_tokens=max_tokens
+    )
+
+    <span class="hljs-keyword">return</span> response.choices[<span class="hljs-number">0</span>].message.content
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_response_streaming</span><span class="hljs-params">(question: str, context_docs: List[Dict],
+                                 temperature: float = <span class="hljs-number">0.3</span>)</span> -&gt; Generator[str, <span class="hljs-keyword">None</span>, <span class="hljs-keyword">None</span>]:</span>
+    <span class="hljs-string">"""
+    Generates response with streaming for better UX
+    """</span>
+    messages = create_rag_prompt(question, context_docs)
+
+    response = client.chat.completions.create(
+        model=GPT4_DEPLOYMENT,
+        messages=messages,
+        temperature=temperature,
+        stream=<span class="hljs-keyword">True</span>
+    )
+
+    <span class="hljs-keyword">for</span> chunk <span class="hljs-keyword">in</span> response:
+        <span class="hljs-keyword">if</span> chunk.choices[<span class="hljs-number">0</span>].delta.content:
+            <span class="hljs-keyword">yield</span> chunk.choices[<span class="hljs-number">0</span>].delta.content
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_with_citations</span><span class="hljs-params">(question: str, context_docs: List[Dict])</span> -&gt; Dict:</span>
+    <span class="hljs-string">"""
+    Generates structured response with explicit citations
+    """</span>
+    system_prompt = <span class="hljs-string">"""You are an assistant that responds with explicit citations.
+
+REQUIRED response format (JSON):
+{
+    "answer": "Your answer here",
+    "citations": [
+        {"doc_index": 1, "quote": "quoted text from document"},
+        {"doc_index": 2, "quote": "another quoted text"}
+    ],
+    "confidence": "high/medium/low"
+}
+
+Only respond with JSON, no additional text."""</span>
+
+    messages = create_rag_prompt(question, context_docs, system_prompt)
+
+    response = client.chat.completions.create(
+        model=GPT4_DEPLOYMENT,
+        messages=messages,
+        temperature=<span class="hljs-number">0.1</span>,
+        response_format={<span class="hljs-string">"type"</span>: <span class="hljs-string">"json_object"</span>}
+    )
+
+    <span class="hljs-keyword">import</span> json
+    <span class="hljs-keyword">return</span> json.loads(response.choices[<span class="hljs-number">0</span>].message.content)
+
+<span class="hljs-comment"># Complete usage</span>
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+    <span class="hljs-comment"># Simulate retrieved documents</span>
+    context_docs = [
+        {
+            <span class="hljs-string">"content"</span>: <span class="hljs-string">"Azure Functions is a serverless compute service that allows running code without managing infrastructure. It supports multiple languages like Python, C#, JavaScript and Java."</span>,
+            <span class="hljs-string">"source"</span>: <span class="hljs-string">"azure_functions_overview.pdf"</span>,
+            <span class="hljs-string">"page"</span>: <span class="hljs-number">1</span>,
+            <span class="hljs-string">"score"</span>: <span class="hljs-number">0.92</span>
+        },
+        {
+            <span class="hljs-string">"content"</span>: <span class="hljs-string">"To create an HTTP trigger, define a function with the @app.route() decorator in Python or the httpTrigger binding in function.json. The trigger activates when an HTTP request is received."</span>,
+            <span class="hljs-string">"source"</span>: <span class="hljs-string">"azure_functions_triggers.pdf"</span>, 
+            <span class="hljs-string">"page"</span>: <span class="hljs-number">15</span>,
+            <span class="hljs-string">"score"</span>: <span class="hljs-number">0.88</span>
+        }
+    ]
+
+    question = <span class="hljs-string">"How can I create a function that responds to HTTP requests?"</span>
+
+    <span class="hljs-comment"># Simple response</span>
+    response = generate_response_azure(question, context_docs)
+    print(<span class="hljs-string">"=== Simple Response ==="</span>)
+    print(response)
+
+    <span class="hljs-comment"># Streaming response</span>
+    print(<span class="hljs-string">"\n=== Streaming Response ==="</span>)
+    <span class="hljs-keyword">for</span> chunk <span class="hljs-keyword">in</span> generate_response_streaming(question, context_docs):
+        print(chunk, end=<span class="hljs-string">""</span>, flush=<span class="hljs-keyword">True</span>)
+    print()
+
+    <span class="hljs-comment"># Response with citations</span>
+    print(<span class="hljs-string">"\n=== Response with Citations ==="</span>)
+    cited_response = generate_with_citations(question, context_docs)
+    print(f<span class="hljs-string">"Answer: {cited_response['answer']}"</span>)
+    print(f<span class="hljs-string">"Citations: {cited_response['citations']}"</span>)
+    print(f<span class="hljs-string">"Confidence: {cited_response['confidence']}"</span>)
+</code></pre>
+<hr>
+<h3 id="alternative-tool-direct-openai-api">Alternative Tool: Direct OpenAI API</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Direct access</strong>: No Azure intermediaries</li>
+<li><strong>Latest models</strong>: Sometimes available earlier</li>
+<li><strong>Simple API</strong>: Same <code>openai</code> library</li>
+<li><strong>Competitive pricing</strong>: Especially GPT-4o mini</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Simpler setup<br>✅ No Azure account needed<br>✅ Models available immediately<br>✅ Free tier for testing  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Data processed on OpenAI servers<br>❌ Less control over data residency<br>❌ No native Azure services integration  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> openai <span class="hljs-keyword">import</span> OpenAI
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List, Dict
+
+<span class="hljs-comment"># Configuration - Direct OpenAI API</span>
+client = OpenAI(api_key=os.environ[<span class="hljs-string">"OPENAI_API_KEY"</span>])
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_response_openai</span><span class="hljs-params">(question: str, context_docs: List[Dict],
+                              model: str = <span class="hljs-string">"gpt-4o"</span>,
+                              temperature: float = <span class="hljs-number">0.3</span>)</span> -&gt; str:</span>
+    <span class="hljs-string">"""
+    Generates response using direct OpenAI API
+    """</span>
+    <span class="hljs-comment"># Format context</span>
+    context_text = <span class="hljs-string">"\n\n"</span>.join([
+        f<span class="hljs-string">"[{doc.get('source', 'Doc')}]: {doc['content']}"</span>
+        <span class="hljs-keyword">for</span> doc <span class="hljs-keyword">in</span> context_docs
+    ])
+
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {
+                <span class="hljs-string">"role"</span>: <span class="hljs-string">"system"</span>,
+                <span class="hljs-string">"content"</span>: <span class="hljs-string">"Answer based only on the context. If you don't have information, indicate it."</span>
+            },
+            {
+                <span class="hljs-string">"role"</span>: <span class="hljs-string">"user"</span>, 
+                <span class="hljs-string">"content"</span>: f<span class="hljs-string">"Context:\n{context_text}\n\nQuestion: {question}"</span>
+            }
+        ],
+        temperature=temperature
+    )
+
+    <span class="hljs-keyword">return</span> response.choices[<span class="hljs-number">0</span>].message.content
+
+<span class="hljs-comment"># Available models and their characteristics</span>
+OPENAI_MODELS = {
+    <span class="hljs-string">"gpt-4o"</span>: {<span class="hljs-string">"context"</span>: <span class="hljs-number">128000</span>, <span class="hljs-string">"cost_input"</span>: <span class="hljs-number">5.0</span>, <span class="hljs-string">"cost_output"</span>: <span class="hljs-number">15.0</span>},
+    <span class="hljs-string">"gpt-4o-mini"</span>: {<span class="hljs-string">"context"</span>: <span class="hljs-number">128000</span>, <span class="hljs-string">"cost_input"</span>: <span class="hljs-number">0.15</span>, <span class="hljs-string">"cost_output"</span>: <span class="hljs-number">0.60</span>},
+    <span class="hljs-string">"gpt-4-turbo"</span>: {<span class="hljs-string">"context"</span>: <span class="hljs-number">128000</span>, <span class="hljs-string">"cost_input"</span>: <span class="hljs-number">10.0</span>, <span class="hljs-string">"cost_output"</span>: <span class="hljs-number">30.0</span>},
+    <span class="hljs-string">"gpt-3.5-turbo"</span>: {<span class="hljs-string">"context"</span>: <span class="hljs-number">16385</span>, <span class="hljs-string">"cost_input"</span>: <span class="hljs-number">0.50</span>, <span class="hljs-string">"cost_output"</span>: <span class="hljs-number">1.50</span>}
+}
+<span class="hljs-comment"># Costs per 1M tokens (USD)</span>
+</code></pre>
+<hr>
+<h3 id="alternative-tool-ollama-local-models-">Alternative Tool: Ollama (Local Models)</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>100% local execution</strong>: No internet connection needed</li>
+<li><strong>Open models</strong>: Llama 3, Mistral, Phi-3, Gemma</li>
+<li><strong>Total privacy</strong>: Data never leaves your machine</li>
+<li><strong>GPU or CPU</strong>: Flexible depending on hardware</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Completely free<br>✅ Maximum privacy<br>✅ No rate limits<br>✅ Works offline  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Requires powerful hardware (GPU recommended)<br>❌ Quality inferior to GPT-4<br>❌ More complex setup  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">import</span> requests
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List, Dict, Generator
+<span class="hljs-keyword">import</span> json
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">OllamaClient</span>:</span>
+    <span class="hljs-string">"""
+    Client for local Ollama API
+    """</span>
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">__init__</span><span class="hljs-params">(self, base_url: str = <span class="hljs-string">"http://localhost:11434"</span>)</span>:</span>
+        self.base_url = base_url
+        self.models = self._list_models()
+        print(f<span class="hljs-string">"Ollama connected. Available models: {self.models}"</span>)
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">_list_models</span><span class="hljs-params">(self)</span> -&gt; List[str]:</span>
+        <span class="hljs-string">"""Lists installed models"""</span>
+        <span class="hljs-keyword">try</span>:
+            response = requests.get(f<span class="hljs-string">"{self.base_url}/api/tags"</span>)
+            <span class="hljs-keyword">return</span> [m[<span class="hljs-string">"name"</span>] <span class="hljs-keyword">for</span> m <span class="hljs-keyword">in</span> response.json().get(<span class="hljs-string">"models"</span>, [])]
+        <span class="hljs-keyword">except</span>:
+            <span class="hljs-keyword">return</span> []
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate</span><span class="hljs-params">(self, prompt: str, model: str = <span class="hljs-string">"llama3.1:8b"</span>,
+                 temperature: float = <span class="hljs-number">0.3</span>, max_tokens: int = <span class="hljs-number">1000</span>)</span> -&gt; str:</span>
+        <span class="hljs-string">"""
+        Generates response with local model
+        """</span>
+        response = requests.post(
+            f<span class="hljs-string">"{self.base_url}/api/generate"</span>,
+            json={
+                <span class="hljs-string">"model"</span>: model,
+                <span class="hljs-string">"prompt"</span>: prompt,
+                <span class="hljs-string">"stream"</span>: <span class="hljs-keyword">False</span>,
+                <span class="hljs-string">"options"</span>: {
+                    <span class="hljs-string">"temperature"</span>: temperature,
+                    <span class="hljs-string">"num_predict"</span>: max_tokens
+                }
+            }
+        )
+
+        <span class="hljs-keyword">return</span> response.json()[<span class="hljs-string">"response"</span>]
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_stream</span><span class="hljs-params">(self, prompt: str, model: str = <span class="hljs-string">"llama3.1:8b"</span>,
+                        temperature: float = <span class="hljs-number">0.3</span>)</span> -&gt; Generator[str, <span class="hljs-keyword">None</span>, <span class="hljs-keyword">None</span>]:</span>
+        <span class="hljs-string">"""
+        Generates response with streaming
+        """</span>
+        response = requests.post(
+            f<span class="hljs-string">"{self.base_url}/api/generate"</span>,
+            json={
+                <span class="hljs-string">"model"</span>: model,
+                <span class="hljs-string">"prompt"</span>: prompt,
+                <span class="hljs-string">"stream"</span>: <span class="hljs-keyword">True</span>,
+                <span class="hljs-string">"options"</span>: {<span class="hljs-string">"temperature"</span>: temperature}
+            },
+            stream=<span class="hljs-keyword">True</span>
+        )
+
+        <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> response.iter_lines():
+            <span class="hljs-keyword">if</span> line:
+                data = json.loads(line)
+                <span class="hljs-keyword">if</span> <span class="hljs-string">"response"</span> <span class="hljs-keyword">in</span> data:
+                    <span class="hljs-keyword">yield</span> data[<span class="hljs-string">"response"</span>]
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">chat</span><span class="hljs-params">(self, messages: List[Dict], model: str = <span class="hljs-string">"llama3.1:8b"</span>,
+             temperature: float = <span class="hljs-number">0.3</span>)</span> -&gt; str:</span>
+        <span class="hljs-string">"""
+        Chat with message history
+        """</span>
+        response = requests.post(
+            f<span class="hljs-string">"{self.base_url}/api/chat"</span>,
+            json={
+                <span class="hljs-string">"model"</span>: model,
+                <span class="hljs-string">"messages"</span>: messages,
+                <span class="hljs-string">"stream"</span>: <span class="hljs-keyword">False</span>,
+                <span class="hljs-string">"options"</span>: {<span class="hljs-string">"temperature"</span>: temperature}
+            }
+        )
+
+        <span class="hljs-keyword">return</span> response.json()[<span class="hljs-string">"message"</span>][<span class="hljs-string">"content"</span>]
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_response_ollama</span><span class="hljs-params">(question: str, context_docs: List[Dict],
+                              model: str = <span class="hljs-string">"llama3.1:8b"</span>)</span> -&gt; str:</span>
+    <span class="hljs-string">"""
+    RAG with Ollama - local models
+    """</span>
+    client = OllamaClient()
+
+    <span class="hljs-comment"># Format context</span>
+    context_text = <span class="hljs-string">"\n\n"</span>.join([
+        f<span class="hljs-string">"[{doc.get('source', 'Document')}]: {doc['content']}"</span>
+        <span class="hljs-keyword">for</span> doc <span class="hljs-keyword">in</span> context_docs
+    ])
+
+    prompt = f<span class="hljs-string">"""You are an expert assistant. Answer the question based ONLY on the provided context.
+
+Context:
+{context_text}
+
+Question: {question}
+
+Instructions:
+- Answer only with information from the context
+- If you cannot find the answer, indicate that you don't have enough information
+- Be concise but complete
+
+Answer:"""</span>
+
+    <span class="hljs-keyword">return</span> client.generate(prompt, model=model)
+
+<span class="hljs-comment"># Recommended models for Ollama</span>
+OLLAMA_MODELS = {
+    <span class="hljs-string">"llama3.1:8b"</span>: {<span class="hljs-string">"params"</span>: <span class="hljs-string">"8B"</span>, <span class="hljs-string">"ram"</span>: <span class="hljs-string">"8GB"</span>, <span class="hljs-string">"quality"</span>: <span class="hljs-string">"Good"</span>},
+    <span class="hljs-string">"llama3.1:70b"</span>: {<span class="hljs-string">"params"</span>: <span class="hljs-string">"70B"</span>, <span class="hljs-string">"ram"</span>: <span class="hljs-string">"48GB"</span>, <span class="hljs-string">"quality"</span>: <span class="hljs-string">"Excellent"</span>},
+    <span class="hljs-string">"mistral:7b"</span>: {<span class="hljs-string">"params"</span>: <span class="hljs-string">"7B"</span>, <span class="hljs-string">"ram"</span>: <span class="hljs-string">"6GB"</span>, <span class="hljs-string">"quality"</span>: <span class="hljs-string">"Good"</span>},
+    <span class="hljs-string">"mixtral:8x7b"</span>: {<span class="hljs-string">"params"</span>: <span class="hljs-string">"47B"</span>, <span class="hljs-string">"ram"</span>: <span class="hljs-string">"32GB"</span>, <span class="hljs-string">"quality"</span>: <span class="hljs-string">"Very good"</span>},
+    <span class="hljs-string">"phi3:mini"</span>: {<span class="hljs-string">"params"</span>: <span class="hljs-string">"3.8B"</span>, <span class="hljs-string">"ram"</span>: <span class="hljs-string">"4GB"</span>, <span class="hljs-string">"quality"</span>: <span class="hljs-string">"Acceptable"</span>},
+    <span class="hljs-string">"gemma2:9b"</span>: {<span class="hljs-string">"params"</span>: <span class="hljs-string">"9B"</span>, <span class="hljs-string">"ram"</span>: <span class="hljs-string">"8GB"</span>, <span class="hljs-string">"quality"</span>: <span class="hljs-string">"Good"</span>},
+    <span class="hljs-string">"qwen2:7b"</span>: {<span class="hljs-string">"params"</span>: <span class="hljs-string">"7B"</span>, <span class="hljs-string">"ram"</span>: <span class="hljs-string">"6GB"</span>, <span class="hljs-string">"quality"</span>: <span class="hljs-string">"Good"</span>}
+}
+
+<span class="hljs-comment"># Usage</span>
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+    context_docs = [
+        {<span class="hljs-string">"content"</span>: <span class="hljs-string">"Python was created by Guido van Rossum in 1991."</span>, <span class="hljs-string">"source"</span>: <span class="hljs-string">"wiki.pdf"</span>},
+        {<span class="hljs-string">"content"</span>: <span class="hljs-string">"Python is known for its clear and readable syntax."</span>, <span class="hljs-string">"source"</span>: <span class="hljs-string">"tutorial.pdf"</span>}
+    ]
+
+    response = generate_response_ollama(
+        <span class="hljs-string">"Who created Python and when?"</span>,
+        context_docs,
+        model=<span class="hljs-string">"llama3.1:8b"</span>
+    )
+    print(response)
+</code></pre>
+<h4 id="ollama-installation">Ollama Installation</h4>
+<pre><code class="lang-bash"><span class="hljs-meta"># Windows (PowerShell)</span>
+winget install Ollama.Ollama
+
+<span class="hljs-meta"># macOS</span>
+brew install ollama
+
+<span class="hljs-meta"># Linux</span>
+curl -fsSL https:<span class="hljs-comment">//ollama.com/install.sh | sh</span>
+
+<span class="hljs-meta"># Download model</span>
+ollama pull llama3<span class="hljs-number">.1</span>:<span class="hljs-number">8</span>b
+ollama pull mistral:<span class="hljs-number">7</span>b
+
+<span class="hljs-meta"># Verify installation</span>
+ollama list
+</code></pre>
+<hr>
+<h3 id="practical-comparison-generation">Practical Comparison: Generation</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Azure OpenAI</th>
+<th>OpenAI API</th>
+<th>Ollama</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Quality</strong></td>
+<td>Excellent</td>
+<td>Excellent</td>
+<td>Good to very good</td>
+</tr>
+<tr>
+<td><strong>Privacy</strong></td>
+<td>High (data in your tenant)</td>
+<td>Medium</td>
+<td>Maximum (local)</td>
+</tr>
+<tr>
+<td><strong>Cost</strong></td>
+<td>$$$</td>
+<td>$$$</td>
+<td>Free</td>
+</tr>
+<tr>
+<td><strong>Latency</strong></td>
+<td>~1-3s</td>
+<td>~1-2s</td>
+<td>~2-10s (depends on HW)</td>
+</tr>
+<tr>
+<td><strong>Max context</strong></td>
+<td>128K tokens</td>
+<td>128K tokens</td>
+<td>8K-128K depending on model</td>
+</tr>
+<tr>
+<td><strong>Offline</strong></td>
+<td>❌</td>
+<td>❌</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Setup</strong></td>
+<td>Moderate</td>
+<td>Easy</td>
+<td>Moderate</td>
+</tr>
+<tr>
+<td><strong>Best for</strong></td>
+<td>Enterprise, compliance</td>
+<td>Startups, development</td>
+<td>Privacy, POC</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="best-practices-generation">Best Practices: Generation</h3>
+<ol>
+<li><strong>Low temperature</strong> (0.1-0.3): For more factual and consistent responses</li>
+<li><strong>Limit output tokens</strong>: Avoid excessively long responses</li>
+<li><strong>Prompt engineering</strong>: Clear and specific instructions</li>
+<li><strong>Context management</strong>: Don&#39;t overload the prompt, select relevant documents</li>
+<li><strong>Fallback strategy</strong>: Have a plan B if the model doesn&#39;t respond</li>
+</ol>
+<pre><code class="lang-python"><span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">RAGGenerator</span>:</span>
+    <span class="hljs-string">"""
+    RAG Generator with fallback between providers
+    """</span>
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">__init__</span><span class="hljs-params">(self, primary: str = <span class="hljs-string">"azure"</span>, fallback: str = <span class="hljs-string">"ollama"</span>)</span>:</span>
+        self.primary = primary
+        self.fallback = fallback
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate</span><span class="hljs-params">(self, question: str, context_docs: List[Dict])</span> -&gt; Dict:</span>
+        <span class="hljs-string">"""
+        Generates response with automatic fallback
+        """</span>
+        <span class="hljs-keyword">try</span>:
+            <span class="hljs-keyword">if</span> self.primary == <span class="hljs-string">"azure"</span>:
+                response = generate_response_azure(question, context_docs)
+                provider = <span class="hljs-string">"azure"</span>
+            <span class="hljs-keyword">elif</span> self.primary == <span class="hljs-string">"openai"</span>:
+                response = generate_response_openai(question, context_docs)
+                provider = <span class="hljs-string">"openai"</span>
+            <span class="hljs-keyword">else</span>:
+                response = generate_response_ollama(question, context_docs)
+                provider = <span class="hljs-string">"ollama"</span>
+
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> e:
+            print(f<span class="hljs-string">"Error with {self.primary}: {e}. Using fallback..."</span>)
+
+            <span class="hljs-keyword">if</span> self.fallback == <span class="hljs-string">"ollama"</span>:
+                response = generate_response_ollama(question, context_docs)
+                provider = <span class="hljs-string">"ollama"</span>
+            <span class="hljs-keyword">else</span>:
+                <span class="hljs-keyword">raise</span> e
+
+        <span class="hljs-keyword">return</span> {
+            <span class="hljs-string">"response"</span>: response,
+            <span class="hljs-string">"provider"</span>: provider,
+            <span class="hljs-string">"question"</span>: question,
+            <span class="hljs-string">"num_context_docs"</span>: len(context_docs)
+        }
+
+<span class="hljs-comment"># Usage</span>
+generator = RAGGenerator(primary=<span class="hljs-string">"azure"</span>, fallback=<span class="hljs-string">"ollama"</span>)
+result = generator.generate(<span class="hljs-string">"What is RAG?"</span>, context_docs)
+print(f<span class="hljs-string">"Response from {result['provider']}: {result['response']}"</span>)
+</code></pre>
+<hr>
+<h2 id="stage-5-evaluation">Stage 5: Evaluation</h2>
+<h3 id="fundamental-concepts">Fundamental Concepts</h3>
+<p><strong>Evaluation</strong> is crucial for measuring and improving the quality of a RAG system. Without objective metrics, it&#39;s impossible to know if changes improve or worsen the system.</p>
+<h4 id="why-evaluate-">Why evaluate?</h4>
+<ul>
+<li><strong>Detect regressions</strong>: Ensure changes don&#39;t worsen quality</li>
+<li><strong>Compare configurations</strong>: Different embeddings, chunking strategies, prompts</li>
+<li><strong>Establish baselines</strong>: Measure current state before optimizing</li>
+<li><strong>Justify decisions</strong>: Objective data for stakeholders</li>
+</ul>
+<h4 id="rag-evaluation-dimensions">RAG Evaluation Dimensions</h4>
+<pre><code>┌─────────────────────────────────────────────────────────────┐
+│                    RAG EVALUATION                           │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐     │
+│  │ RETRIEVAL   │    │ GENERATION  │    │ <span class="hljs-keyword">END</span>-<span class="hljs-keyword">TO</span>-<span class="hljs-keyword">END</span>  │     │
+│  │             │    │             │    │             │     │
+│  │ • <span class="hljs-keyword">Precision</span> │    │ • Faithful- │    │ • Answer    │     │
+│  │ • Recall    │    │   ness      │    │   Correct-  │     │
+│  │ • MRR       │    │ • Relevance │    │   ness      │     │
+│  │ • NDCG      │    │ • Coherence │    │ • Latency   │     │
+│  │             │    │             │    │ • <span class="hljs-keyword">Cost</span>      │     │
+│  └─────────────┘    └─────────────┘    └─────────────┘     │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+</code></pre><h3 id="key-metrics-explained">Key Metrics Explained</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>What it measures</th>
+<th>Range</th>
+<th>Interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Context Precision</strong></td>
+<td>% of retrieved documents that are relevant</td>
+<td>0-1</td>
+<td>&gt;0.8 excellent</td>
+</tr>
+<tr>
+<td><strong>Context Recall</strong></td>
+<td>% of necessary information that was retrieved</td>
+<td>0-1</td>
+<td>&gt;0.7 good</td>
+</tr>
+<tr>
+<td><strong>Faithfulness</strong></td>
+<td>Is the answer based on the context?</td>
+<td>0-1</td>
+<td>&gt;0.9 critical</td>
+</tr>
+<tr>
+<td><strong>Answer Relevancy</strong></td>
+<td>Does the answer address the question?</td>
+<td>0-1</td>
+<td>&gt;0.8 good</td>
+</tr>
+<tr>
+<td><strong>Answer Correctness</strong></td>
+<td>Is the answer factually correct?</td>
+<td>0-1</td>
+<td>&gt;0.85 target</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="azure-tool-prompt-flow-azure-ml">Azure Tool: Prompt Flow + Azure ML</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Prompt Flow</strong>: Visual design of evaluation pipelines</li>
+<li><strong>Azure ML</strong>: Experiment tracking, run comparison</li>
+<li><strong>Built-in evaluators</strong>: Groundedness, Relevance, Coherence, Fluency</li>
+<li><strong>CI/CD integration</strong>: Automated evaluation in pipelines</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Intuitive visual interface<br>✅ Native experiment tracking<br>✅ Pre-configured evaluators<br>✅ Automatic scaling<br>✅ Azure DevOps integration  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Initial learning curve<br>❌ Cost per compute<br>❌ Requires Azure ML account  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> promptflow.core <span class="hljs-keyword">import</span> Prompty
+<span class="hljs-keyword">from</span> promptflow.evals.evaluators <span class="hljs-keyword">import</span> (
+    GroundednessEvaluator,
+    RelevanceEvaluator,
+    CoherenceEvaluator,
+    FluencyEvaluator,
+    SimilarityEvaluator
+)
+<span class="hljs-keyword">from</span> promptflow.evals.evaluate <span class="hljs-keyword">import</span> evaluate
+<span class="hljs-keyword">from</span> azure.ai.ml <span class="hljs-keyword">import</span> MLClient
+<span class="hljs-keyword">from</span> azure.identity <span class="hljs-keyword">import</span> DefaultAzureCredential
+<span class="hljs-keyword">import</span> pandas <span class="hljs-keyword">as</span> pd
+<span class="hljs-keyword">import</span> os
+
+<span class="hljs-comment"># Azure ML Configuration</span>
+ml_client = MLClient(
+    credential=DefaultAzureCredential(),
+    subscription_id=os.environ[<span class="hljs-string">"AZURE_SUBSCRIPTION_ID"</span>],
+    resource_group_name=os.environ[<span class="hljs-string">"AZURE_RESOURCE_GROUP"</span>],
+    workspace_name=os.environ[<span class="hljs-string">"AZURE_ML_WORKSPACE"</span>]
+)
+
+<span class="hljs-comment"># Model configuration for evaluators</span>
+model_config = {
+    <span class="hljs-string">"azure_endpoint"</span>: os.environ[<span class="hljs-string">"AZURE_OPENAI_ENDPOINT"</span>],
+    <span class="hljs-string">"api_key"</span>: os.environ[<span class="hljs-string">"AZURE_OPENAI_KEY"</span>],
+    <span class="hljs-string">"azure_deployment"</span>: <span class="hljs-string">"gpt-4o"</span>,
+    <span class="hljs-string">"api_version"</span>: <span class="hljs-string">"2024-02-15-preview"</span>
+}
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">setup_evaluators</span><span class="hljs-params">()</span>:</span>
+    <span class="hljs-string">"""
+    Configures Prompt Flow evaluators
+    """</span>
+    evaluators = {
+        <span class="hljs-string">"groundedness"</span>: GroundednessEvaluator(model_config),
+        <span class="hljs-string">"relevance"</span>: RelevanceEvaluator(model_config),
+        <span class="hljs-string">"coherence"</span>: CoherenceEvaluator(model_config),
+        <span class="hljs-string">"fluency"</span>: FluencyEvaluator(model_config)
+    }
+    <span class="hljs-keyword">return</span> evaluators
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">evaluate_single_response</span><span class="hljs-params">(question: str, answer: str, context: str,
+                              ground_truth: str = None)</span> -&gt; dict:</span>
+    <span class="hljs-string">"""
+    Evaluates a single response
+    """</span>
+    evaluators = setup_evaluators()
+
+    results = {}
+
+    <span class="hljs-comment"># Groundedness: Is the answer grounded in the context?</span>
+    results[<span class="hljs-string">"groundedness"</span>] = evaluators[<span class="hljs-string">"groundedness"</span>](
+        answer=answer,
+        context=context
+    )
+
+    <span class="hljs-comment"># Relevance: Is the answer relevant to the question?</span>
+    results[<span class="hljs-string">"relevance"</span>] = evaluators[<span class="hljs-string">"relevance"</span>](
+        question=question,
+        answer=answer,
+        context=context
+    )
+
+    <span class="hljs-comment"># Coherence: Is the answer coherent?</span>
+    results[<span class="hljs-string">"coherence"</span>] = evaluators[<span class="hljs-string">"coherence"</span>](
+        answer=answer
+    )
+
+    <span class="hljs-comment"># Fluency: Does the answer have good fluency?</span>
+    results[<span class="hljs-string">"fluency"</span>] = evaluators[<span class="hljs-string">"fluency"</span>](
+        answer=answer
+    )
+
+    <span class="hljs-keyword">return</span> results
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">evaluate_rag_dataset</span><span class="hljs-params">(test_data: pd.DataFrame, rag_pipeline_func)</span> -&gt; dict:</span>
+    <span class="hljs-string">"""
+    Evaluates a complete dataset of questions/answers
+
+    test_data must have columns: question, ground_truth (optional)
+    """</span>
+    evaluators = setup_evaluators()
+
+    <span class="hljs-comment"># Run RAG for each question</span>
+    results = []
+    <span class="hljs-keyword">for</span> idx, row <span class="hljs-keyword">in</span> test_data.iterrows():
+        <span class="hljs-comment"># Get RAG response</span>
+        rag_result = rag_pipeline_func(row[<span class="hljs-string">"question"</span>])
+
+        result = {
+            <span class="hljs-string">"question"</span>: row[<span class="hljs-string">"question"</span>],
+            <span class="hljs-string">"answer"</span>: rag_result[<span class="hljs-string">"answer"</span>],
+            <span class="hljs-string">"context"</span>: rag_result[<span class="hljs-string">"context"</span>],
+            <span class="hljs-string">"ground_truth"</span>: row.get(<span class="hljs-string">"ground_truth"</span>, <span class="hljs-string">""</span>)
+        }
+        results.append(result)
+
+    <span class="hljs-comment"># Convert to DataFrame for evaluation</span>
+    eval_df = pd.DataFrame(results)
+
+    <span class="hljs-comment"># Run evaluation with Prompt Flow</span>
+    eval_results = evaluate(
+        data=eval_df,
+        evaluators=evaluators,
+        evaluator_config={
+            <span class="hljs-string">"groundedness"</span>: {
+                <span class="hljs-string">"answer"</span>: <span class="hljs-string">"${data.answer}"</span>,
+                <span class="hljs-string">"context"</span>: <span class="hljs-string">"${data.context}"</span>
+            },
+            <span class="hljs-string">"relevance"</span>: {
+                <span class="hljs-string">"question"</span>: <span class="hljs-string">"${data.question}"</span>,
+                <span class="hljs-string">"answer"</span>: <span class="hljs-string">"${data.answer}"</span>,
+                <span class="hljs-string">"context"</span>: <span class="hljs-string">"${data.context}"</span>
+            }
+        },
+        azure_ai_project={
+            <span class="hljs-string">"subscription_id"</span>: os.environ[<span class="hljs-string">"AZURE_SUBSCRIPTION_ID"</span>],
+            <span class="hljs-string">"resource_group_name"</span>: os.environ[<span class="hljs-string">"AZURE_RESOURCE_GROUP"</span>],
+            <span class="hljs-string">"project_name"</span>: os.environ[<span class="hljs-string">"AZURE_ML_WORKSPACE"</span>]
+        }
+    )
+
+    <span class="hljs-keyword">return</span> eval_results
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">create_evaluation_report</span><span class="hljs-params">(eval_results: dict)</span> -&gt; str:</span>
+    <span class="hljs-string">"""
+    Generates formatted evaluation report
+    """</span>
+    report = <span class="hljs-string">"""
+╔══════════════════════════════════════════════════════════╗
+║              RAG EVALUATION REPORT                       ║
+╠══════════════════════════════════════════════════════════╣
+"""</span>
+
+    metrics = eval_results.get(<span class="hljs-string">"metrics"</span>, {})
+
+    <span class="hljs-keyword">for</span> metric_name, score <span class="hljs-keyword">in</span> metrics.items():
+        status = <span class="hljs-string">"✅"</span> <span class="hljs-keyword">if</span> score &gt;= <span class="hljs-number">0.8</span> <span class="hljs-keyword">else</span> <span class="hljs-string">"⚠️"</span> <span class="hljs-keyword">if</span> score &gt;= <span class="hljs-number">0.6</span> <span class="hljs-keyword">else</span> <span class="hljs-string">"❌"</span>
+        bar = <span class="hljs-string">"█"</span> * int(score * <span class="hljs-number">20</span>) + <span class="hljs-string">"░"</span> * (<span class="hljs-number">20</span> - int(score * <span class="hljs-number">20</span>))
+        report += f<span class="hljs-string">"║ {metric_name:20} {bar} {score:.2f} {status} ║\n"</span>
+
+    report += <span class="hljs-string">"""╠══════════════════════════════════════════════════════════╣
+║ Interpretation:                                          ║
+║ ✅ &gt;= 0.8: Excellent  ⚠️ &gt;= 0.6: Acceptable  ❌ &lt; 0.6: Improve ║
+╚══════════════════════════════════════════════════════════╝
+"""</span>
+    <span class="hljs-keyword">return</span> report
+
+<span class="hljs-comment"># Usage</span>
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+    <span class="hljs-comment"># Individual evaluation</span>
+    result = evaluate_single_response(
+        question=<span class="hljs-string">"What is Azure Functions?"</span>,
+        answer=<span class="hljs-string">"Azure Functions is a serverless service that allows running code without managing infrastructure."</span>,
+        context=<span class="hljs-string">"Azure Functions is a serverless compute service from Microsoft Azure that allows developers to run code on demand without provisioning or managing servers."</span>
+    )
+
+    print(<span class="hljs-string">"=== Individual Evaluation ==="</span>)
+    <span class="hljs-keyword">for</span> metric, score <span class="hljs-keyword">in</span> result.items():
+        print(f<span class="hljs-string">"{metric}: {score}"</span>)
+</code></pre>
+<h4 id="evaluation-with-azure-ml-studio">Evaluation with Azure ML Studio</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> azure.ai.ml <span class="hljs-keyword">import</span> MLClient
+<span class="hljs-keyword">from</span> azure.ai.ml.entities <span class="hljs-keyword">import</span> Data
+<span class="hljs-keyword">from</span> azure.identity <span class="hljs-keyword">import</span> DefaultAzureCredential
+<span class="hljs-keyword">import</span> mlflow
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">track_evaluation_experiment</span><span class="hljs-params">(experiment_name: str, eval_results: dict,
+                                  config: dict)</span>:</span>
+    <span class="hljs-string">"""
+    Records evaluation in Azure ML for tracking
+    """</span>
+    mlflow.set_tracking_uri(ml_client.workspaces.get().mlflow_tracking_uri)
+    mlflow.set_experiment(experiment_name)
+
+    <span class="hljs-keyword">with</span> mlflow.start_run():
+        <span class="hljs-comment"># Log configuration</span>
+        mlflow.log_params(config)
+
+        <span class="hljs-comment"># Log metrics</span>
+        <span class="hljs-keyword">for</span> metric_name, score <span class="hljs-keyword">in</span> eval_results.get(<span class="hljs-string">"metrics"</span>, {}).items():
+            mlflow.log_metric(metric_name, score)
+
+        <span class="hljs-comment"># Log artifacts (dataset, detailed results)</span>
+        mlflow.log_dict(eval_results, <span class="hljs-string">"evaluation_results.json"</span>)
+
+        print(f<span class="hljs-string">"Evaluation recorded in experiment: {experiment_name}"</span>)
+
+<span class="hljs-comment"># Compare different configurations</span>
+configs_to_test = [
+    {<span class="hljs-string">"chunk_size"</span>: <span class="hljs-number">500</span>, <span class="hljs-string">"embedding_model"</span>: <span class="hljs-string">"text-embedding-3-small"</span>, <span class="hljs-string">"top_k"</span>: <span class="hljs-number">3</span>},
+    {<span class="hljs-string">"chunk_size"</span>: <span class="hljs-number">1000</span>, <span class="hljs-string">"embedding_model"</span>: <span class="hljs-string">"text-embedding-3-small"</span>, <span class="hljs-string">"top_k"</span>: <span class="hljs-number">5</span>},
+    {<span class="hljs-string">"chunk_size"</span>: <span class="hljs-number">500</span>, <span class="hljs-string">"embedding_model"</span>: <span class="hljs-string">"text-embedding-3-large"</span>, <span class="hljs-string">"top_k"</span>: <span class="hljs-number">3</span>},
+]
+
+<span class="hljs-comment"># for config in configs_to_test:</span>
+<span class="hljs-comment">#     results = run_rag_with_config(config, test_data)</span>
+<span class="hljs-comment">#     track_evaluation_experiment("rag_optimization", results, config)</span>
+</code></pre>
+<hr>
+<h3 id="alternative-tool-ragas">Alternative Tool: Ragas</h3>
+<h4 id="key-features">Key Features</h4>
+<ul>
+<li><strong>Open-source</strong>: Free and actively maintained</li>
+<li><strong>RAG-specific metrics</strong>: Designed specifically to evaluate RAG</li>
+<li><strong>No cloud dependency</strong>: Can use local models</li>
+<li><strong>LangChain integration</strong>: Works well with the ecosystem</li>
+</ul>
+<h4 id="advantages">Advantages</h4>
+<p>✅ Completely free<br>✅ Specialized RAG metrics<br>✅ Easy to integrate<br>✅ Excellent documentation  </p>
+<h4 id="disadvantages">Disadvantages</h4>
+<p>❌ Requires LLM for some metrics<br>❌ Less enterprise integration<br>❌ Manual experiment tracking  </p>
+<h4 id="code-example">Code Example</h4>
+<pre><code class="lang-python"><span class="hljs-keyword">from</span> ragas <span class="hljs-keyword">import</span> evaluate
+<span class="hljs-keyword">from</span> ragas.metrics <span class="hljs-keyword">import</span> (
+    faithfulness,
+    answer_relevancy,
+    context_precision,
+    context_recall,
+    answer_correctness,
+    answer_similarity
+)
+<span class="hljs-keyword">from</span> ragas.llms <span class="hljs-keyword">import</span> LangchainLLMWrapper
+<span class="hljs-keyword">from</span> ragas.embeddings <span class="hljs-keyword">import</span> LangchainEmbeddingsWrapper
+<span class="hljs-keyword">from</span> langchain_openai <span class="hljs-keyword">import</span> ChatOpenAI, OpenAIEmbeddings
+<span class="hljs-keyword">from</span> datasets <span class="hljs-keyword">import</span> Dataset
+<span class="hljs-keyword">import</span> pandas <span class="hljs-keyword">as</span> pd
+<span class="hljs-keyword">from</span> typing <span class="hljs-keyword">import</span> List, Dict
+
+<span class="hljs-comment"># Configure LLM and embeddings for Ragas</span>
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">setup_ragas_models</span><span class="hljs-params">()</span>:</span>
+    <span class="hljs-string">"""
+    Configures models for Ragas evaluation
+    """</span>
+    <span class="hljs-comment"># Using OpenAI (also works with Azure OpenAI)</span>
+    llm = LangchainLLMWrapper(ChatOpenAI(model=<span class="hljs-string">"gpt-4o-mini"</span>))
+    embeddings = LangchainEmbeddingsWrapper(OpenAIEmbeddings())
+
+    <span class="hljs-keyword">return</span> llm, embeddings
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">prepare_ragas_dataset</span><span class="hljs-params">(data: List[Dict])</span> -&gt; Dataset:</span>
+    <span class="hljs-string">"""
+    Prepares dataset in Ragas format
+
+    Each element must have:
+    - question: user question
+    - answer: RAG generated answer
+    - contexts: list of retrieved contexts
+    - ground_truth: correct answer (optional, for some metrics)
+    """</span>
+    <span class="hljs-keyword">return</span> Dataset.from_dict({
+        <span class="hljs-string">"question"</span>: [d[<span class="hljs-string">"question"</span>] <span class="hljs-keyword">for</span> d <span class="hljs-keyword">in</span> data],
+        <span class="hljs-string">"answer"</span>: [d[<span class="hljs-string">"answer"</span>] <span class="hljs-keyword">for</span> d <span class="hljs-keyword">in</span> data],
+        <span class="hljs-string">"contexts"</span>: [d[<span class="hljs-string">"contexts"</span>] <span class="hljs-keyword">for</span> d <span class="hljs-keyword">in</span> data],
+        <span class="hljs-string">"ground_truth"</span>: [d.get(<span class="hljs-string">"ground_truth"</span>, <span class="hljs-string">""</span>) <span class="hljs-keyword">for</span> d <span class="hljs-keyword">in</span> data]
+    })
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">evaluate_with_ragas</span><span class="hljs-params">(test_data: List[Dict], 
+                        metrics: List = None)</span> -&gt; Dict:</span>
+    <span class="hljs-string">"""
+    Evaluates RAG system with Ragas
+    """</span>
+    llm, embeddings = setup_ragas_models()
+
+    <span class="hljs-comment"># Default metrics</span>
+    <span class="hljs-keyword">if</span> metrics <span class="hljs-keyword">is</span> <span class="hljs-keyword">None</span>:
+        metrics = [
+            faithfulness,
+            answer_relevancy,
+            context_precision,
+            context_recall
+        ]
+
+    <span class="hljs-comment"># Prepare dataset</span>
+    dataset = prepare_ragas_dataset(test_data)
+
+    <span class="hljs-comment"># Run evaluation</span>
+    results = evaluate(
+        dataset=dataset,
+        metrics=metrics,
+        llm=llm,
+        embeddings=embeddings
+    )
+
+    <span class="hljs-keyword">return</span> results
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">evaluate_retrieval_only</span><span class="hljs-params">(questions: List[str], 
+                            retrieved_contexts: List[List[str]],
+                            ground_truth_contexts: List[List[str]])</span> -&gt; Dict:</span>
+    <span class="hljs-string">"""
+    Evaluates only the retrieval component
+    """</span>
+    data = [
+        {
+            <span class="hljs-string">"question"</span>: q,
+            <span class="hljs-string">"answer"</span>: <span class="hljs-string">""</span>,  <span class="hljs-comment"># Not needed for retrieval metrics</span>
+            <span class="hljs-string">"contexts"</span>: ctx,
+            <span class="hljs-string">"ground_truth"</span>: gt
+        }
+        <span class="hljs-keyword">for</span> q, ctx, gt <span class="hljs-keyword">in</span> zip(questions, retrieved_contexts, ground_truth_contexts)
+    ]
+
+    <span class="hljs-keyword">return</span> evaluate_with_ragas(data, metrics=[context_precision, context_recall])
+
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">evaluate_generation_only</span><span class="hljs-params">(questions: List[str],
+                              answers: List[str],
+                              contexts: List[List[str]])</span> -&gt; Dict:</span>
+    <span class="hljs-string">"""
+    Evaluates only the generation component
+    """</span>
+    data = [
+        {
+            <span class="hljs-string">"question"</span>: q,
+            <span class="hljs-string">"answer"</span>: a,
+            <span class="hljs-string">"contexts"</span>: ctx,
+            <span class="hljs-string">"ground_truth"</span>: <span class="hljs-string">""</span>
+        }
+        <span class="hljs-keyword">for</span> q, a, ctx <span class="hljs-keyword">in</span> zip(questions, answers, contexts)
+    ]
+
+    <span class="hljs-keyword">return</span> evaluate_with_ragas(data, metrics=[faithfulness, answer_relevancy])
+
+<span class="hljs-class"><span class="hljs-keyword">class</span> <span class="hljs-title">RagasEvaluator</span>:</span>
+    <span class="hljs-string">"""
+    Complete evaluator with Ragas
+    """</span>
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">__init__</span><span class="hljs-params">(self)</span>:</span>
+        self.llm, self.embeddings = setup_ragas_models()
+        self.history = []
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">evaluate</span><span class="hljs-params">(self, test_data: List[Dict], 
+                 include_correctness: bool = False)</span> -&gt; Dict:</span>
+        <span class="hljs-string">"""
+        Complete evaluation
+        """</span>
+        metrics = [
+            faithfulness,
+            answer_relevancy,
+            context_precision,
+            context_recall
+        ]
+
+        <span class="hljs-keyword">if</span> include_correctness:
+            metrics.append(answer_correctness)
+
+        dataset = prepare_ragas_dataset(test_data)
+
+        results = evaluate(
+            dataset=dataset,
+            metrics=metrics,
+            llm=self.llm,
+            embeddings=self.embeddings
+        )
+
+        <span class="hljs-comment"># Save to history</span>
+        self.history.append({
+            <span class="hljs-string">"timestamp"</span>: pd.Timestamp.now(),
+            <span class="hljs-string">"num_samples"</span>: len(test_data),
+            <span class="hljs-string">"results"</span>: dict(results)
+        })
+
+        <span class="hljs-keyword">return</span> results
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">compare_runs</span><span class="hljs-params">(self)</span> -&gt; pd.DataFrame:</span>
+        <span class="hljs-string">"""
+        Compares multiple evaluation runs
+        """</span>
+        <span class="hljs-keyword">if</span> len(self.history) &lt; <span class="hljs-number">2</span>:
+            print(<span class="hljs-string">"At least 2 evaluations needed to compare"</span>)
+            <span class="hljs-keyword">return</span> <span class="hljs-keyword">None</span>
+
+        comparison = []
+        <span class="hljs-keyword">for</span> i, run <span class="hljs-keyword">in</span> enumerate(self.history):
+            row = {<span class="hljs-string">"run"</span>: i + <span class="hljs-number">1</span>, <span class="hljs-string">"timestamp"</span>: run[<span class="hljs-string">"timestamp"</span>]}
+            row.update(run[<span class="hljs-string">"results"</span>])
+            comparison.append(row)
+
+        <span class="hljs-keyword">return</span> pd.DataFrame(comparison)
+
+    <span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">generate_report</span><span class="hljs-params">(self, results: Dict)</span> -&gt; str:</span>
+        <span class="hljs-string">"""
+        Generates visual report of results
+        """</span>
+        report = <span class="hljs-string">"\n"</span> + <span class="hljs-string">"="</span>*<span class="hljs-number">60</span> + <span class="hljs-string">"\n"</span>
+        report += <span class="hljs-string">"           RAGAS EVALUATION REPORT\n"</span>
+        report += <span class="hljs-string">"="</span>*<span class="hljs-number">60</span> + <span class="hljs-string">"\n\n"</span>
+
+        <span class="hljs-keyword">for</span> metric, score <span class="hljs-keyword">in</span> results.items():
+            <span class="hljs-keyword">if</span> isinstance(score, (int, float)):
+                bar_length = int(score * <span class="hljs-number">30</span>)
+                bar = <span class="hljs-string">"▓"</span> * bar_length + <span class="hljs-string">"░"</span> * (<span class="hljs-number">30</span> - bar_length)
+
+                <span class="hljs-keyword">if</span> score &gt;= <span class="hljs-number">0.8</span>:
+                    status = <span class="hljs-string">"✅ EXCELLENT"</span>
+                <span class="hljs-keyword">elif</span> score &gt;= <span class="hljs-number">0.6</span>:
+                    status = <span class="hljs-string">"⚠️  ACCEPTABLE"</span>
+                <span class="hljs-keyword">else</span>:
+                    status = <span class="hljs-string">"❌ NEEDS WORK"</span>
+
+                report += f<span class="hljs-string">"{metric:25} [{bar}] {score:.3f} {status}\n"</span>
+
+        report += <span class="hljs-string">"\n"</span> + <span class="hljs-string">"="</span>*<span class="hljs-number">60</span> + <span class="hljs-string">"\n"</span>
+        report += <span class="hljs-string">"Metric Interpretations:\n"</span>
+        report += <span class="hljs-string">"• Faithfulness: Is the answer grounded in context?\n"</span>
+        report += <span class="hljs-string">"• Answer Relevancy: Does it answer the question?\n"</span>
+        report += <span class="hljs-string">"• Context Precision: Are retrieved docs relevant?\n"</span>
+        report += <span class="hljs-string">"• Context Recall: Is necessary info retrieved?\n"</span>
+        report += <span class="hljs-string">"="</span>*<span class="hljs-number">60</span> + <span class="hljs-string">"\n"</span>
+
+        <span class="hljs-keyword">return</span> report
+
+<span class="hljs-comment"># Complete usage</span>
+<span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">"__main__"</span>:
+    <span class="hljs-comment"># Test data (simulated - in production would come from RAG)</span>
+    test_data = [
+        {
+            <span class="hljs-string">"question"</span>: <span class="hljs-string">"What is Azure Functions?"</span>,
+            <span class="hljs-string">"answer"</span>: <span class="hljs-string">"Azure Functions is a serverless service from Microsoft that allows running code without managing servers."</span>,
+            <span class="hljs-string">"contexts"</span>: [
+                <span class="hljs-string">"Azure Functions is a serverless compute service that allows running code on demand."</span>,
+                <span class="hljs-string">"With Azure Functions, you can run code in response to events without provisioning infrastructure."</span>
+            ],
+            <span class="hljs-string">"ground_truth"</span>: <span class="hljs-string">"Azure Functions is a serverless compute service from Microsoft Azure."</span>
+        },
+        {
+            <span class="hljs-string">"question"</span>: <span class="hljs-string">"How are embeddings created in Azure?"</span>,
+            <span class="hljs-string">"answer"</span>: <span class="hljs-string">"To create embeddings in Azure, use the Azure OpenAI service with models like text-embedding-3-small."</span>,
+            <span class="hljs-string">"contexts"</span>: [
+                <span class="hljs-string">"Azure OpenAI provides embedding models like text-embedding-3-small and text-embedding-3-large."</span>,
+                <span class="hljs-string">"Embeddings are generated by calling the Azure OpenAI embeddings endpoint."</span>
+            ],
+            <span class="hljs-string">"ground_truth"</span>: <span class="hljs-string">"Embeddings in Azure are created using Azure OpenAI Embeddings."</span>
+        }
+    ]
+
+    <span class="hljs-comment"># Create evaluator</span>
+    evaluator = RagasEvaluator()
+
+    <span class="hljs-comment"># Evaluate</span>
+    results = evaluator.evaluate(test_data)
+
+    <span class="hljs-comment"># Show report</span>
+    print(evaluator.generate_report(results))
+
+    <span class="hljs-comment"># Detailed results</span>
+    print(<span class="hljs-string">"\nResults per sample:"</span>)
+    print(results.to_pandas())
+</code></pre>
+<h4 id="detailed-ragas-metrics">Detailed Ragas Metrics</h4>
+<pre><code class="lang-python"># Detailed explanation of each metric
+
+<span class="hljs-string">""</span>"
+FAITHFULNESS
+============
+Measures <span class="hljs-keyword">if</span> the answer is grounded <span class="hljs-keyword">in</span> the retrieved context.
+- <span class="hljs-keyword">Score</span> 1.0: All information <span class="hljs-keyword">in</span> the answer comes from the context
+- <span class="hljs-keyword">Score</span> 0.0: The answer contains information not present <span class="hljs-keyword">in</span> the context
+
+Calculation: Divides the answer into claims and verifies how many are
+supported <span class="hljs-keyword">by</span> the context.
+
+Importance: CRITICAL - Low faithfulness indicates hallucinations.
+
+
+ANSWER RELEVANCY
+================
+Measures <span class="hljs-keyword">if</span> the answer is relevant to the original question.
+- <span class="hljs-keyword">Score</span> 1.0: The answer completely addresses the question
+- <span class="hljs-keyword">Score</span> 0.0: The answer has <span class="hljs-keyword">no</span> relation to the question
+
+Calculation: Generates questions from the answer and measures similarity
+with the original question.
+
+Importance: HIGH - Irrelevant answers frustrate users.
+
+
+CONTEXT PRECISION
+=================
+Measures the <span class="hljs-keyword">proportion</span> of retrieved documents that are relevant.
+- <span class="hljs-keyword">Score</span> 1.0: All retrieved documents are relevant
+- <span class="hljs-keyword">Score</span> 0.0: <span class="hljs-keyword">No</span> retrieved document is relevant
+
+Importance: MEDIUM - Irrelevant context can confuse the LLM.
+
+
+CONTEXT RECALL
+==============
+Measures <span class="hljs-keyword">if</span> all necessary information to answer was retrieved.
+- <span class="hljs-keyword">Score</span> 1.0: All necessary information was retrieved
+- <span class="hljs-keyword">Score</span> 0.0: <span class="hljs-keyword">No</span> relevant information was retrieved
+
+Calculation: Compares ground truth with retrieved contexts.
+
+Importance: HIGH - Without sufficient information, <span class="hljs-keyword">no</span> good answer.
+
+
+ANSWER CORRECTNESS
+==================
+Measures the factual accuracy of the answer compared to ground truth.
+- <span class="hljs-keyword">Score</span> 1.0: The answer is factually identical to ground truth
+- <span class="hljs-keyword">Score</span> 0.0: The answer is incorrect
+
+Requirement: Needs ground truth <span class="hljs-keyword">for</span> each question.
+
+Importance: CRITICAL <span class="hljs-keyword">for</span> domains where precision is vital.
+<span class="hljs-string">""</span>"
+
+# Function to interpret results
+def interpret_ragas_results(results: Dict) -&gt; Dict[str, str]:
+    <span class="hljs-string">""</span>"
+    Provides interpretation and recommendations based <span class="hljs-keyword">on</span> scores
+    <span class="hljs-string">""</span>"
+    interpretations = {}
+
+    <span class="hljs-keyword">if</span> <span class="hljs-string">"faithfulness"</span> <span class="hljs-keyword">in</span> results:
+        <span class="hljs-keyword">score</span> = results[<span class="hljs-string">"faithfulness"</span>]
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">score</span> &lt; 0.7:
+            interpretations[<span class="hljs-string">"faithfulness"</span>] = (
+                f<span class="hljs-string">"⚠️ Low score ({score:.2f}). The model is hallucinating. "</span>
+                <span class="hljs-string">"Recommendations: 1) Improve prompt to emphasize context use, "</span>
+                <span class="hljs-string">"2) Reduce temperature, 3) Add explicit instruction not to invent."</span>
+            )
+        <span class="hljs-keyword">else</span>:
+            interpretations[<span class="hljs-string">"faithfulness"</span>] = f<span class="hljs-string">"✅ Good ({score:.2f}). Well-grounded answers."</span>
+
+    <span class="hljs-keyword">if</span> <span class="hljs-string">"context_recall"</span> <span class="hljs-keyword">in</span> results:
+        <span class="hljs-keyword">score</span> = results[<span class="hljs-string">"context_recall"</span>]
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">score</span> &lt; 0.6:
+            interpretations[<span class="hljs-string">"context_recall"</span>] = (
+                f<span class="hljs-string">"⚠️ Low score ({score:.2f}). Not retrieving enough information. "</span>
+                <span class="hljs-string">"Recommendations: 1) Increase top_k, 2) Improve chunking strategy, "</span>
+                <span class="hljs-string">"3) Review embedding quality."</span>
+            )
+        <span class="hljs-keyword">else</span>:
+            interpretations[<span class="hljs-string">"context_recall"</span>] = f<span class="hljs-string">"✅ Good ({score:.2f}). Effective retrieval."</span>
+
+    <span class="hljs-keyword">if</span> <span class="hljs-string">"context_precision"</span> <span class="hljs-keyword">in</span> results:
+        <span class="hljs-keyword">score</span> = results[<span class="hljs-string">"context_precision"</span>]
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">score</span> &lt; 0.6:
+            interpretations[<span class="hljs-string">"context_precision"</span>] = (
+                f<span class="hljs-string">"⚠️ Low score ({score:.2f}). Retrieving irrelevant documents. "</span>
+                <span class="hljs-string">"Recommendations: 1) Reduce top_k, 2) Improve embeddings, "</span>
+                <span class="hljs-string">"3) Implement reranking."</span>
+            )
+        <span class="hljs-keyword">else</span>:
+            interpretations[<span class="hljs-string">"context_precision"</span>] = f<span class="hljs-string">"✅ Good ({score:.2f}). Relevant documents."</span>
+
+    <span class="hljs-keyword">if</span> <span class="hljs-string">"answer_relevancy"</span> <span class="hljs-keyword">in</span> results:
+        <span class="hljs-keyword">score</span> = results[<span class="hljs-string">"answer_relevancy"</span>]
+        <span class="hljs-keyword">if</span> <span class="hljs-keyword">score</span> &lt; 0.7:
+            interpretations[<span class="hljs-string">"answer_relevancy"</span>] = (
+                f<span class="hljs-string">"⚠️ Low score ({score:.2f}). Answers don't address the question. "</span>
+                <span class="hljs-string">"Recommendations: 1) Improve prompt engineering, "</span>
+                <span class="hljs-string">"2) Ensure context is relevant to the question."</span>
+            )
+        <span class="hljs-keyword">else</span>:
+            interpretations[<span class="hljs-string">"answer_relevancy"</span>] = f<span class="hljs-string">"✅ Good ({score:.2f}). Relevant answers."</span>
+
+    <span class="hljs-keyword">return</span> interpretations
+</code></pre>
+<hr>
+<h3 id="practical-comparison-evaluation">Practical Comparison: Evaluation</h3>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Prompt Flow + Azure ML</th>
+<th>Ragas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cost</strong></td>
+<td>Pay per compute</td>
+<td>Free (+ LLM cost)</td>
+</tr>
+<tr>
+<td><strong>Setup</strong></td>
+<td>Moderate</td>
+<td>Easy</td>
+</tr>
+<tr>
+<td><strong>RAG metrics</strong></td>
+<td>Generic</td>
+<td>Specialized</td>
+</tr>
+<tr>
+<td><strong>Tracking</strong></td>
+<td>Native (MLflow)</td>
+<td>Manual</td>
+</tr>
+<tr>
+<td><strong>Visualization</strong></td>
+<td>Azure ML Studio</td>
+<td>Custom/Notebooks</td>
+</tr>
+<tr>
+<td><strong>CI/CD</strong></td>
+<td>Native integration</td>
+<td>Requires config</td>
+</tr>
+<tr>
+<td><strong>Local models</strong></td>
+<td>Limited</td>
+<td>Supported</td>
+</tr>
+<tr>
+<td><strong>Best for</strong></td>
+<td>Enterprise, tracking</td>
+<td>Open-source, development</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h3 id="best-practices-evaluation">Best Practices: Evaluation</h3>
+<ol>
+<li><strong>Create a representative test set</strong>: 50-100 questions covering diverse cases</li>
+<li><strong>Include edge cases</strong>: Unanswerable questions, ambiguous, multi-hop</li>
+<li><strong>Evaluate regularly</strong>: On each significant pipeline change</li>
+<li><strong>Don&#39;t optimize just one metric</strong>: Balance between all dimensions</li>
+<li><strong>Human evaluation</strong>: Automatic metrics don&#39;t capture everything</li>
+</ol>
+<pre><code class="lang-python"><span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">create_evaluation_test_set</span><span class="hljs-params">()</span>:</span>
+    <span class="hljs-string">"""
+    Template to create RAG evaluation test set
+    """</span>
+    test_set = {
+        <span class="hljs-comment"># Direct questions (clear answer in documents)</span>
+        <span class="hljs-string">"direct_questions"</span>: [
+            {
+                <span class="hljs-string">"question"</span>: <span class="hljs-string">"What is X?"</span>,
+                <span class="hljs-string">"ground_truth"</span>: <span class="hljs-string">"X is..."</span>,
+                <span class="hljs-string">"difficulty"</span>: <span class="hljs-string">"easy"</span>
+            }
+        ],
+
+        <span class="hljs-comment"># Synthesis questions (require combining information)</span>
+        <span class="hljs-string">"synthesis_questions"</span>: [
+            {
+                <span class="hljs-string">"question"</span>: <span class="hljs-string">"What are the differences between X and Y?"</span>,
+                <span class="hljs-string">"ground_truth"</span>: <span class="hljs-string">"The main differences are..."</span>,
+                <span class="hljs-string">"difficulty"</span>: <span class="hljs-string">"medium"</span>
+            }
+        ],
+
+        <span class="hljs-comment"># Unanswerable questions (information not in documents)</span>
+        <span class="hljs-string">"unanswerable_questions"</span>: [
+            {
+                <span class="hljs-string">"question"</span>: <span class="hljs-string">"How much does product Z cost?"</span>,
+                <span class="hljs-string">"ground_truth"</span>: <span class="hljs-string">"NO_ANSWER"</span>,  <span class="hljs-comment"># We expect it to say it doesn't know</span>
+                <span class="hljs-string">"difficulty"</span>: <span class="hljs-string">"hard"</span>
+            }
+        ],
+
+        <span class="hljs-comment"># Multi-hop questions (require reasoning)</span>
+        <span class="hljs-string">"multi_hop_questions"</span>: [
+            {
+                <span class="hljs-string">"question"</span>: <span class="hljs-string">"If I use X with Y, what limitations will I have?"</span>,
+                <span class="hljs-string">"ground_truth"</span>: <span class="hljs-string">"The limitations are..."</span>,
+                <span class="hljs-string">"difficulty"</span>: <span class="hljs-string">"hard"</span>
+            }
+        ]
+    }
+
+    <span class="hljs-keyword">return</span> test_set
+
+<span class="hljs-comment"># Convert to flat format for evaluation</span>
+<span class="hljs-function"><span class="hljs-keyword">def</span> <span class="hljs-title">flatten_test_set</span><span class="hljs-params">(test_set: dict)</span> -&gt; List[Dict]:</span>
+    <span class="hljs-string">"""
+    Converts structured test set to flat list
+    """</span>
+    flat = []
+    <span class="hljs-keyword">for</span> category, questions <span class="hljs-keyword">in</span> test_set.items():
+        <span class="hljs-keyword">for</span> q <span class="hljs-keyword">in</span> questions:
+            q[<span class="hljs-string">"category"</span>] = category
+            flat.append(q)
+    <span class="hljs-keyword">return</span> flat
+</code></pre>
+<hr>
+</body></html>
